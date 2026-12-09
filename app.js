@@ -1,0 +1,634 @@
+'use strict';
+// Nuestra casa · cuadrante de corresponsabilidad de Samuel y Patricia
+// Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
+
+const API = 'URL_DEL_API';
+const VERSION_APP = '1.0.0';
+const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes'];
+const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas'];
+const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
+const COL = { S: ['#edf2fb', '#2f5fb3'], P: ['#fcedf3', '#be185d'], J: ['#f1ecfb', '#6d28d9'] };
+const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const FEST = { '2026-12-08': 'Inmaculada', '2026-12-25': 'Navidad', '2027-01-01': 'Año nuevo', '2027-01-06': 'Reyes', '2027-03-25': 'Jueves Santo', '2027-03-26': 'Viernes Santo', '2027-05-01': 'Día del Trabajo', '2027-05-30': 'Día de Canarias', '2027-10-12': 'Fiesta Nacional', '2027-11-01': 'Todos los Santos', '2027-12-06': 'Constitución', '2027-12-08': 'Inmaculada', '2027-12-25': 'Navidad' };
+const pad = (n) => String(n).padStart(2, '0');
+const hoyReal = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clon = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const esObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+let contador = 0;
+const nid = () => Date.now() * 100 + (contador++ % 100);
+
+function semilla() {
+  const T = (id, dow, n, min, quien, area, cada) => ({ id, dow, n, min, quien, area, cada: cada || 1 });
+  const C = (id, tipo, n, cada, texto, min, quien, extra) => Object.assign({ id, tipo, n, cada, texto, min, quien, ultima: '' }, extra || {});
+  return {
+    tpl: [
+      T(1, 0, 'Cena', 45, 'S', 'Cenas y loza'), T(2, 0, 'Loza', 20, 'P', 'Cenas y loza'), T(3, 0, 'Baños', 60, 'S', 'Baños y suelos'), T(4, 0, 'Poner el robot', 5, 'S', 'Suelos'), T(5, 0, 'Lavadora', 40, 'P', 'Ropa'),
+      T(6, 1, 'Cena', 45, 'P', 'Cenas y loza'), T(7, 1, 'Loza', 20, 'S', 'Cenas y loza'), T(8, 1, 'Fregar el suelo', 40, 'S', 'Suelos'), T(9, 1, 'Basura', 5, 'S', 'Basura'), T(10, 1, 'Limpiar la nevera', 30, 'P', 'Cocina a fondo'),
+      T(11, 2, 'Cena', 45, 'S', 'Cenas y loza'), T(12, 2, 'Loza', 20, 'P', 'Cenas y loza'), T(13, 2, 'Pasar la aspiradora', 30, 'P', 'Suelos'), T(14, 2, 'Basura', 5, 'S', 'Basura'), T(15, 2, 'Lavadora', 40, 'P', 'Ropa'), T(16, 2, 'Limpiar la cocina', 15, 'P', 'Cocina a fondo'), T(17, 2, 'Forros del sillón', 20, 'S', 'Camas y sofá', 2),
+      T(18, 3, 'Cena', 45, 'P', 'Cenas y loza'), T(19, 3, 'Loza', 20, 'S', 'Cenas y loza'), T(20, 3, 'Poner el robot', 5, 'S', 'Suelos'), T(21, 3, 'Cambiar sábanas', 20, 'S', 'Camas y sofá'), T(22, 3, 'Quitar el polvo', 30, 'P', 'Polvo y orden'),
+      T(23, 4, 'Cena', 45, 'S', 'Cenas y loza'), T(24, 4, 'Loza', 20, 'P', 'Cenas y loza'), T(25, 4, 'Basura', 5, 'S', 'Basura'), T(26, 4, 'Lavadora', 40, 'P', 'Ropa'), T(27, 4, 'Limpiar la cocina', 15, 'P', 'Cocina a fondo'),
+      T(28, 5, 'Cena', 45, 'P', 'Cenas y loza'), T(29, 5, 'Loza', 20, 'S', 'Cenas y loza'),
+      T(30, 6, 'Cena', 45, 'S', 'Cenas y loza'), T(31, 6, 'Loza', 20, 'P', 'Cenas y loza'), T(32, 6, 'Basura', 5, 'S', 'Basura'), T(33, 6, 'Ordenar la casa', 15, 'J', 'Polvo y orden')
+    ],
+    periodicas: [
+      C(1, 'invisible', 'Limpiar la arena de la gata', 2, 'cada 1 o 2 días', 5, 'S', { fija: true }),
+      C(2, 'invisible', 'Cambiar la arena entera', 10, 'cada semana y media', 15, 'S', { fija: true }),
+      C(3, 'invisible', 'Pensar el menú y la lista', 7, 'cada semana', 30, 'P'),
+      C(4, 'invisible', 'Citas, recibos y la casera', 7, 'cada semana', 30, 'S'),
+      C(5, 'invisible', 'Cumpleaños y regalos', 30, 'cada mes', 30, 'P'),
+      C(6, 'invisible', 'Reponer baño y limpieza', 7, 'cada semana', 10, 'P'),
+      C(7, 'cuidado', 'Lavar el coche', 14, 'cada dos semanas', 30, 'S'),
+      C(8, 'cuidado', 'Revisión del coche en el taller', 180, 'cada seis meses', 60, 'S'),
+      C(9, 'cuidado', 'Limpiar la terraza', 14, 'cada dos semanas', 30, 'S'),
+      C(10, 'cuidado', 'Cuarto de lavado, un poco cada uno', 14, 'cada dos semanas', 20, 'J', { partes: [{ quien: 'S', n: 'Recoger y barrer', min: 10, ultima: '' }, { quien: 'P', n: 'Ordenar productos y cestos', min: 10, ultima: '' }] })
+    ],
+    ov: {}, extras: [], ocultas: {}, prog: {}, hechas: {}, modo: { S: 'tiron', P: 'ratos' }, modoDia: {}, espacios: [], gastos: [], fijos: [], notas: [],
+    presupuesto: { activo: false, importe: 400 }, fotos: {}, tema: 'auto', ajustes: { correo: { S: '', P: '' }, avisoCorreo: { S: false, P: false } }
+  };
+}
+
+// ---------- almacenamiento: colecciones como mapas por id ----------
+function aAlmacen(sh) {
+  const o = {};
+  CLAVES.forEach((k) => {
+    if (sh[k] === undefined) return;
+    if (COLECCIONES.includes(k)) { const m = {}; sh[k].forEach((x) => { m[String(x.id)] = x; }); o[k] = m; } else o[k] = sh[k];
+  });
+  return o;
+}
+function deAlmacen(al) {
+  const base = semilla(), o = {};
+  CLAVES.forEach((k) => {
+    const v = al[k];
+    if (COLECCIONES.includes(k)) o[k] = v ? Object.keys(v).map((i) => v[i]).filter(Boolean).sort((a, b) => Number(a.id) - Number(b.id)) : [];
+    else o[k] = v === undefined ? base[k] : v;
+  });
+  return o;
+}
+function diferencias(a, b, ruta, ops) {
+  const ks = new Set(Object.keys(a || {}).concat(Object.keys(b || {})));
+  ks.forEach((k) => {
+    const x = a ? a[k] : undefined, y = b ? b[k] : undefined, r = ruta.concat([k]);
+    if (igual(x, y)) return;
+    if (esObj(x) && esObj(y)) diferencias(x, y, r, ops);
+    else ops.push({ p: r, v: y === undefined ? null : y });
+  });
+  return ops;
+}
+function aplicarOps(al, ops) {
+  ops.forEach((op) => {
+    let o = al;
+    for (let i = 0; i < op.p.length - 1; i++) { if (!esObj(o[op.p[i]])) o[op.p[i]] = {}; o = o[op.p[i]]; }
+    const k = op.p[op.p.length - 1];
+    if (op.v === null) delete o[k]; else o[k] = clon(op.v);
+  });
+  return al;
+}
+
+// ---------- servidor ----------
+const Sync = {
+  v: 0, almacen: null, pendientes: [], enviando: false, sinConexion: false,
+  async llamar(params, cuerpo) {
+    if (API.indexOf('http') !== 0) throw new Error('Falta la dirección del servidor.');
+    const url = API + '?' + new URLSearchParams(params).toString();
+    const r = cuerpo ? await fetch(url, { method: 'POST', body: JSON.stringify(cuerpo), redirect: 'follow' }) : await fetch(url, { redirect: 'follow' });
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    return j;
+  },
+  guardarLocal() { try { localStorage.setItem('casa.almacen', JSON.stringify({ v: this.v, almacen: this.almacen, pendientes: this.pendientes })); } catch (e) { /* sin espacio */ } },
+  cargarLocal() { try { const j = JSON.parse(localStorage.getItem('casa.almacen') || 'null'); if (j) { this.v = j.v; this.almacen = j.almacen; this.pendientes = j.pendientes || []; } } catch (e) { /* nada */ } },
+  encolar(ops) { if (!ops.length) return; aplicarOps(this.almacen, ops); this.pendientes = this.pendientes.concat(ops); this.guardarLocal(); this.enviar(); },
+  async enviar() {
+    if (this.enviando || !this.pendientes.length) return;
+    this.enviando = true;
+    const lote = this.pendientes.slice();
+    try {
+      const j = await this.llamar({ api: 'ops' }, { c: App.codigo, quien: App.yo, ops: lote });
+      this.pendientes = this.pendientes.slice(lote.length);
+      this.v = j.v; this.almacen = aplicarOps(j.estado, this.pendientes);
+      this.sinConexion = false; this.guardarLocal(); App.desdeServidor();
+    } catch (e) { this.sinConexion = true; App.render(); setTimeout(() => { this.enviando = false; this.enviar(); }, 8000); return; }
+    this.enviando = false;
+    if (this.pendientes.length) this.enviar();
+  },
+  async consultar() {
+    if (this.enviando || this.pendientes.length) return this.enviar();
+    try {
+      const j = await this.llamar({ api: 'estado', c: App.codigo, v: this.v });
+      this.sinConexion = false;
+      if (j.igual) return;
+      if (!j.estado || !j.v) { this.almacen = aAlmacen(semilla()); this.pendientes = diferencias({}, this.almacen, [], []); this.guardarLocal(); return this.enviar(); }
+      this.v = j.v; this.almacen = j.estado; this.guardarLocal(); App.desdeServidor();
+    } catch (e) { this.sinConexion = true; App.render(); }
+  }
+};
+
+// ---------- fotos: Drive vía servidor, con caché ----------
+const Fotos = {
+  cache: {}, pedidas: {},
+  url(id) {
+    if (!id) return '';
+    if (this.cache[id]) return this.cache[id];
+    try { const l = localStorage.getItem('casa.foto.' + id); if (l) { this.cache[id] = l; return l; } } catch (e) { /* nada */ }
+    if (!this.pedidas[id]) { this.pedidas[id] = true; Sync.llamar({ api: 'foto', c: App.codigo, id: id }).then((j) => { this.cache[id] = j.data; try { localStorage.setItem('casa.foto.' + id, j.data); } catch (e) { /* llena */ } App.render(); }).catch(() => { this.pedidas[id] = false; }); }
+    return '';
+  },
+  comprimir(file, max) {
+    return new Promise((ok, mal) => {
+      const img = new Image(), u = URL.createObjectURL(file);
+      img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.82)); };
+      img.onerror = mal; img.src = u;
+    });
+  },
+  async subir(file, nombre) {
+    const data = await this.comprimir(file, 1400);
+    const j = await Sync.llamar({ api: 'subir' }, { c: App.codigo, quien: App.yo, nombre: nombre, data: data });
+    this.cache[j.id] = data;
+    return j.id;
+  }
+};
+
+// ---------- lógica (la del mockup definitivo) ----------
+const App = {
+  codigo: '', yo: '', U: {}, H: [],
+  uiInicial() {
+    return { pantalla: 'hoy', vistaCal: 'semana', fecha: hoyReal(), mesDinero: hoyReal().slice(0, 7), exportado: false, historial: [], aviso: '', deshacible: false, resalte: '', consejo: Math.floor(Math.random() * 7), surgeTexto: '',
+      verForm: false, fNombre: '', fSeccion: 'dia', fCada: '7', fMin: '15', fQuien: 'auto', verEspacio: false, eCuando: 'una', eDesde: '18:00', eHasta: '19:00', eNota: '',
+      notaTexto: '', notaPapel: 0, notaLetra: 0, notaEnviada: false, detalleDinero: false, gConcepto: '', gImporte: '', gCat: 'sup', gPago: 'S', gTicket: '', gTicketCargando: false,
+      verFijo: false, xConcepto: '', xImporte: '', xPago: 'J', notaAbierta: '' };
+  },
+  full() { return Object.assign({}, this.U, deAlmacen(Sync.almacen || aAlmacen(semilla())), { yo: this.yo }); },
+  setState(o) {
+    const compartido = {}, ui = {};
+    Object.keys(o).forEach((k) => { (CLAVES.includes(k) ? compartido : ui)[k] = o[k]; });
+    Object.assign(this.U, ui);
+    if (Object.keys(compartido).length) {
+      const antes = Sync.almacen, despues = Object.assign({}, antes, aAlmacen(compartido));
+      Sync.encolar(diferencias(antes, despues, [], []));
+    }
+    this.render();
+  },
+  desdeServidor() { this.render(); },
+  temas() {
+    return {
+      primavera: { nombre: 'Primavera', bg: '#fff5f3', side: '#fde9ec', main: '#c8324e', soft: '#fbe3e8', arte: '<circle cx="168" cy="44" r="26" fill="#f2b632"></circle><g fill="#5f8f3e"><path d="M40 176c10-30 22-44 36-50-6 18-12 34-10 50z"></path><path d="M150 176c-6-22-18-36-34-42 8 16 12 30 10 42z"></path></g><g fill="#c8324e"><rect x="66" y="40" width="26" height="140" rx="13"></rect><rect x="104" y="70" width="22" height="110" rx="11"></rect><rect x="34" y="96" width="18" height="84" rx="9"></rect></g>' },
+      verano: { nombre: 'Verano', bg: '#f1fafa', side: '#e0f3f3', main: '#13808f', soft: '#d8f0f0', arte: '<circle cx="104" cy="74" r="44" fill="#e8962e"></circle><g fill="none" stroke-linecap="round" stroke-width="10"><path d="M14 132c18-14 36-14 54 0s36 14 54 0 36-14 54 0" stroke="#13808f"></path><path d="M14 160c18-14 36-14 54 0s36 14 54 0 36-14 54 0" stroke="#13808f" opacity=".55"></path></g>' },
+      otono: { nombre: 'Otoño', bg: '#fbf3ea', side: '#f5e6d6', main: '#a9481f', soft: '#f3e1cf', arte: '<g transform="rotate(-18 60 70)"><path d="M60 22c26 18 30 54 0 86-30-32-26-68 0-86z" fill="#e0a031"></path></g><path d="M86 176c-34 0-46-26-36-46 8-16 30-22 46-34 16 12 38 18 46 34 10 20-2 46-36 46z" fill="#a9481f"></path>' },
+      invierno: { nombre: 'Invierno', bg: '#f2f4f9', side: '#e6ebf4', main: '#34558a', soft: '#e4eaf5', arte: '<circle cx="172" cy="40" r="16" fill="#c9962e"></circle><path d="M6 180 92 52l92 128z" fill="#34558a"></path><path d="M68 88 92 52l24 36-12-6-12 10-12-10z" fill="#ffffff"></path><g fill="#d98aa6"><circle cx="30" cy="40" r="7"></circle><circle cx="46" cy="58" r="5"></circle><circle cx="20" cy="66" r="4"></circle></g>' }
+    };
+  },
+  estAuto(s) { const m = Number(s.slice(5, 7)); return m >= 3 && m <= 5 ? 'primavera' : m >= 6 && m <= 8 ? 'verano' : m >= 9 && m <= 11 ? 'otono' : 'invierno'; },
+  pasosDe(n) {
+    const P = { 'Lavadora': ['Poner', 'Subir', 'Tender', 'Doblar'], 'Baños': ['Lavabo', 'Ducha', 'Váter', 'Suelo'], 'Limpiar la cocina': ['Encimera', 'Fuegos', 'Fregadero'],
+      'Fregar el suelo': ['Salón', 'Pasillo', 'Dormitorio', 'Cocina'], 'Pasar la aspiradora': ['Salón', 'Dormitorio', 'Pasillo'], 'Limpiar la nevera': ['Caducados', 'Baldas', 'Puertas'],
+      'Cambiar sábanas': ['Quitar', 'Poner las limpias'], 'Quitar el polvo': ['Salón', 'Dormitorio', 'Estanterías'], 'Ordenar la casa': ['Salón', 'Cocina', 'Entrada'], 'Forros del sillón': ['Quitar', 'Poner los limpios'] };
+    return P[n] || null;
+  },
+  d(s) { return new Date(s + 'T12:00:00Z'); },
+  k(f) { return f.toISOString().slice(0, 10); },
+  mas(s, n) { return this.k(new Date(this.d(s).getTime() + n * 864e5)); },
+  dow(s) { return (this.d(s).getUTCDay() + 6) % 7; },
+  lunes(s) { return this.mas(s, -this.dow(s)); },
+  semanaN(s) { return Math.round((this.d(this.lunes(s)).getTime() - Date.UTC(2024, 0, 1, 12)) / (7 * 864e5)); },
+  del(st, s) {
+    const dw = this.dow(s), n = this.semanaN(s);
+    const a = st.tpl.filter((t) => t.dow === dw && n % (t.cada || 1) === 0 && !st.ocultas[s + '|' + t.id]).map((t) => ({ key: s + '|' + t.id, n: t.n, min: t.min, area: t.area, quien: st.ov[s + '|' + t.id] || t.quien, cambiada: !!st.ov[s + '|' + t.id] }));
+    const b = st.extras.filter((x) => x.fecha === s).map((x) => ({ key: 'x' + x.id, n: x.n, min: x.min, area: x.area || 'Una vez', quien: st.ov['x' + x.id] || x.quien, cambiada: false }));
+    return a.concat(b);
+  },
+  espDel(st, s) { const dw = this.dow(s); return st.espacios.filter((e) => (e.fecha ? e.fecha === s : e.dow === dw)); },
+  minEsp(e) { const m = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3)); return Math.max(0, m(e.hasta) - m(e.desde)); },
+  carga(lista, p) { return lista.filter((t) => t.quien === p || t.quien === 'J').reduce((a, t) => a + t.min, 0); },
+  cargaPer(st, p) { return Math.round(st.periodicas.reduce((a, x) => a + (x.partes ? x.partes.filter((y) => y.quien === p).reduce((b, y) => b + y.min * 7 / x.cada, 0) : ((x.quien === p || x.quien === 'J') ? x.min * 7 / x.cada : 0)), 0)); },
+  cargaSemana(st, s, p) { const l = [0, 1, 2, 3, 4, 5, 6].map((i) => this.del(st, this.mas(this.lunes(s), i))).reduce((a, x) => a.concat(x), []); return this.carga(l, p) + this.cargaPer(st, p); },
+  guardar(cambios, aviso) {
+    const st = this.full(), foto = {};
+    Object.keys(cambios).filter((c) => CLAVES.includes(c)).forEach((c) => { foto[c] = clon(st[c]); });
+    this.setState(Object.assign({ historial: st.historial.concat([foto]).slice(-50), aviso: aviso, deshacible: true, resalte: '' }, cambios));
+  },
+  deshacer() {
+    const st = this.full();
+    if (!st.historial.length) return;
+    const u = st.historial[st.historial.length - 1];
+    this.setState(Object.assign({}, u, { historial: st.historial.slice(0, -1), resalte: '', deshacible: false, aviso: st.historial.length > 1 ? 'Cambio deshecho. Quedan ' + (st.historial.length - 1) + ' por deshacer.' : 'Cambio deshecho.' }));
+  },
+  info(aviso) { this.setState({ aviso: aviso, deshacible: false }); },
+  ir(p) { this.setState({ pantalla: p, verForm: false, verEspacio: false, verFijo: false }); window.scrollTo(0, 0); },
+  nombreDia(s) { return new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', timeZone: 'UTC' }).format(this.d(s)); },
+  modoDe(st, p) { return st.modoDia[st.fecha + '|' + p] || st.modo[p]; },
+  hechaYa(st, t) { const ps = this.pasosDe(t.n), h = st.prog[t.key] || []; return !!st.hechas[t.key] || (!!ps && ps.every((x, i) => h[i])); },
+  mover(s, t) { const st = this.full(), nuevo = t.quien === 'S' ? 'P' : 'S', ov = Object.assign({}, st.ov); ov[t.key] = nuevo; this.guardar({ ov: ov }, '«' + t.n + '» del ' + this.nombreDia(s) + ' pasa a ' + NOM[nuevo] + '.'); },
+  posponerVarias(s, lista, aviso) {
+    const st = this.full(), sig = this.mas(s, 1), ocultas = Object.assign({}, st.ocultas), extras = st.extras.slice();
+    lista.forEach((t) => {
+      if (t.key.startsWith('x')) { const n = Number(t.key.slice(1)); extras.forEach((x, i) => { if (x.id === n) extras[i] = Object.assign({}, x, { fecha: sig }); }); }
+      else { ocultas[t.key] = true; extras.push({ id: nid(), fecha: sig, n: t.n, min: t.min, quien: t.quien, area: t.area + ' · movida de ayer' }); }
+    });
+    this.guardar({ ocultas: ocultas, extras: extras }, aviso);
+  },
+  azar() {
+    const st = this.full();
+    let mejor = null;
+    for (let i = 0; i < 40; i++) { const r = this.repartoUno(st); if (!mejor || r.dif < mejor.dif) mejor = r; }
+    const h = (m) => Math.floor(m / 60) + ' h ' + pad(Math.round(m % 60));
+    this.guardar({ tpl: mejor.tpl, ov: {} }, 'Reparto nuevo, contando la gata y las invisibles: Samuel ' + h(mejor.carga.S) + ', Patricia ' + h(mejor.carga.P) + '. El tiempo propio no se toca.');
+  },
+  repartoUno(st) {
+    const tpl = st.tpl.map((t) => Object.assign({}, t, { quien: t.quien === 'J' ? 'J' : null }));
+    const carga = { S: this.cargaPer(st, 'S'), P: this.cargaPer(st, 'P') }, diaC = [0, 1, 2, 3, 4, 5, 6].map(() => ({ S: 0, P: 0 }));
+    tpl.filter((t) => t.quien === 'J').forEach((t) => { carga.S += t.min; carga.P += t.min; diaC[t.dow].S += t.min; diaC[t.dow].P += t.min; });
+    tpl.filter((t) => !t.quien).map((t) => ({ t: t, r: Math.random() })).sort((a, b) => (b.t.min / b.t.cada + b.r * 12) - (a.t.min / a.t.cada + a.r * 12)).map((x) => x.t).forEach((t) => {
+      let q = null;
+      if (t.n === 'Cena' || t.n === 'Loza') { const par = tpl.find((o) => o.dow === t.dow && o.n === (t.n === 'Cena' ? 'Loza' : 'Cena') && o.quien); if (par) q = par.quien === 'S' ? 'P' : 'S'; }
+      if (!q) { const pS = carga.S + diaC[t.dow].S * 1.5, pP = carga.P + diaC[t.dow].P * 1.5; q = pS === pP ? (Math.random() < 0.5 ? 'S' : 'P') : (pS < pP ? 'S' : 'P'); }
+      t.quien = q; carga[q] += t.min / t.cada; diaC[t.dow][q] += t.min;
+    });
+    const dias = diaC.reduce((a, d) => a + Math.max(0, Math.abs(d.S - d.P) - 40), 0);
+    return { tpl: tpl, carga: carga, dif: Math.abs(carga.S - carga.P) + dias * 0.15 };
+  },
+  quienAuto(st) { return this.cargaSemana(st, st.fecha, 'S') <= this.cargaSemana(st, st.fecha, 'P') ? 'S' : 'P'; },
+  anadir() {
+    const st = this.full(), n = (st.fNombre || '').trim();
+    if (!n) return this.info('Escribe el nombre de la tarea.');
+    const q = st.fQuien === 'auto' ? this.quienAuto(st) : st.fQuien, nq = { S: 'Samuel', P: 'Patricia', J: 'los dos' }[q];
+    const cierre = { verForm: false, fNombre: '' };
+    if (st.fSeccion === 'semanal') return this.guardar(Object.assign({ tpl: st.tpl.concat([{ id: nid(), dow: this.dow(st.fecha), n: n, min: Number(st.fMin), quien: q, area: 'Nueva', cada: 1 }]) }, cierre), '«' + n + '» añadida cada ' + new Intl.DateTimeFormat('es-ES', { weekday: 'long', timeZone: 'UTC' }).format(this.d(st.fecha)) + ', para ' + nq + '.');
+    if (st.fSeccion === 'dia') return this.guardar(Object.assign({ extras: st.extras.concat([{ id: nid(), fecha: st.fecha, n: n, min: Number(st.fMin), quien: q }]) }, cierre), '«' + n + '» añadida el ' + this.nombreDia(st.fecha) + ', para ' + nq + '.');
+    const cada = Number(st.fCada), textos = { 2: 'cada 2 días', 3: 'cada 3 días', 7: 'cada semana', 10: 'cada 10 días', 14: 'cada dos semanas', 30: 'cada mes', 90: 'cada tres meses', 180: 'cada seis meses' };
+    const p = { id: nid(), tipo: st.fSeccion === 'invisible' ? 'invisible' : 'cuidado', n: n, cada: cada, texto: textos[cada], min: Number(st.fMin), quien: q, ultima: '' };
+    this.guardar(Object.assign({ periodicas: st.periodicas.concat([p]) }, cierre), '«' + n + '» añadida a ' + (p.tipo === 'invisible' ? 'tareas invisibles' : 'cada cierto tiempo') + ', ' + p.texto + ', para ' + nq + '.');
+  },
+  periodicaHecha(p, iParte) {
+    const st = this.full(), hoy = hoyReal();
+    if (iParte !== undefined) return this.guardar({ periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { partes: x.partes.map((y, j) => j === iParte ? Object.assign({}, y, { ultima: hoy }) : y) }) : x) }, '«' + p.partes[iParte].n + '» hecho hoy. Gracias.');
+    this.guardar({ periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { ultima: hoy }) : x) }, '«' + p.n + '»: hecho hoy. El contador vuelve a cero.');
+  },
+  quitarPeriodica(p) { const st = this.full(); this.guardar({ periodicas: st.periodicas.filter((x) => x.id !== p.id) }, '«' + p.n + '» quitada.'); },
+  mandarNota(texto, tipo) {
+    const st = this.full(), otro = this.yo === 'S' ? 'P' : 'S';
+    const n = { id: nid(), de: this.yo, para: otro, texto: texto, papel: st.notaPapel, letra: st.notaLetra, tipo: tipo || 'nota', fecha: new Date().toISOString(), leida: false };
+    this.setState({ notas: st.notas.concat([n]) });
+  },
+  leerNota(n) { const st = this.full(); this.setState({ notaAbierta: n.id, notas: st.notas.map((x) => x.id === n.id ? Object.assign({}, x, { leida: true }) : x) }); },
+
+  vals() {
+    const st = this.full(), hoy = hoyReal(), TM = this.temas();
+    const estKey = st.tema === 'auto' ? this.estAuto(st.fecha) : st.tema, t = TM[estKey];
+    const otro = this.yo === 'S' ? 'P' : 'S';
+    const hm = (m) => m >= 60 ? Math.floor(m / 60) + ' h ' + pad(Math.round(m % 60)) : Math.round(m) + ' min';
+    const eur = (n) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n);
+    const fD = this.d(st.fecha), lun = this.lunes(st.fecha), semL = [0, 1, 2, 3, 4, 5, 6].map((i) => this.mas(lun, i));
+    const cS = this.cargaSemana(st, st.fecha, 'S'), cP = this.cargaSemana(st, st.fecha, 'P');
+    const espSem = semL.map((s) => this.espDel(st, s).map((e) => Object.assign({ dia: s }, e))).reduce((a, l) => a.concat(l), []);
+    const tS = espSem.filter((e) => e.quien === 'S').reduce((a, e) => a + this.minEsp(e), 0), tP = espSem.filter((e) => e.quien === 'P').reduce((a, e) => a + this.minEsp(e), 0);
+    const espT = (e) => (e.quien === this.yo && e.nota ? e.nota + ' · ' : 'Tiempo de ' + NOM[e.quien] + ' · ') + e.desde + '–' + e.hasta;
+    const fmt = (o, f) => new Intl.DateTimeFormat('es-ES', Object.assign({ timeZone: 'UTC' }, o)).format(f || fD);
+    const tituloDia = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
+    const mesD = this.d(st.mesDinero + '-15');
+    const titulos = { hoy: tituloDia.charAt(0).toUpperCase() + tituloDia.slice(1) + (FEST[st.fecha] ? ' · festivo' : ''), cal: st.vistaCal === 'semana' ? 'Semana del ' + this.d(lun).getUTCDate() + ' al ' + this.d(semL[6]).getUTCDate() + ' de ' + fmt({ month: 'long' }, this.d(semL[6])) : fmt({ month: 'long', year: 'numeric' }).replace(/^./, (c) => c.toUpperCase()), cuidado: 'Cuidado de la casa', dinero: 'Dinero de ' + fmt({ month: 'long' }, mesD), nosotros: 'Nosotros', ajustes: 'Ajustes y fotos' };
+    const diasDesde = (s) => Math.round((this.d(hoy).getTime() - this.d(s).getTime()) / 864e5);
+    const perItem = (p) => {
+      const ults = p.partes ? p.partes.map((y) => y.ultima) : [p.ultima], sinDato = ults.some((u) => !u);
+      const ult = ults.filter(Boolean).sort()[0], n = ult ? diasDesde(ult) : 0, resta = sinDato ? 99 : p.cada - n;
+      const estado = sinDato ? 'Sin apuntar todavía' : resta > 1 ? 'Al día' : resta === 1 ? 'Toca mañana' : resta === 0 ? 'Toca hoy' : 'Toca desde hace ' + (-resta) + (resta === -1 ? ' día' : ' días');
+      const hace = p.partes ? 'Un poco cada uno' : (sinDato ? 'Toca «Hecho hoy» la próxima vez' : n <= 0 ? 'Hecho hoy' : n === 1 ? 'Hecho ayer' : 'Hecho hace ' + n + ' días');
+      return { id: p.id, n: p.n, hace: hace, texto: p.texto, estado: estado, resta: resta, quien: p.partes ? 'Los dos' : NOM[p.quien] + (p.fija ? ' · siempre' : ''), colQuien: p.partes ? '#6d28d9' : COL[p.quien][1],
+        fondo: resta > 1 ? '#f2f4f9' : '#fff4dc', colEstado: resta > 1 ? '#4a5468' : '#8a5a00', pct: sinDato ? '0%' : Math.min(100, Math.round(n / p.cada * 100)) + '%', barra: resta > 1 ? '#9fb3d1' : '#e0a031',
+        partes: (p.partes || []).map((y, j) => { const dn = y.ultima ? diasDesde(y.ultima) : null; return { texto: NOM[y.quien] + ': ' + y.n, hace: dn === null ? 'sin apuntar' : dn <= 0 ? 'hoy' : dn === 1 ? 'ayer' : 'hace ' + dn + ' días', color: COL[y.quien][1], hecho: () => this.periodicaHecha(p, j) }; }),
+        hecho: () => this.periodicaHecha(p), quitar: () => this.quitarPeriodica(p),
+        mover: () => { if (p.fija || p.partes) return this.info(p.fija ? 'La gata es siempre de Samuel.' : 'Esta se reparte por partes.'); const nq = p.quien === 'S' ? 'P' : 'S'; this.guardar({ periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { quien: nq }) : x) }, '«' + p.n + '» pasa a ' + NOM[nq] + '.'); } };
+    };
+    const hoyL = this.del(st, st.fecha);
+    const diaCols = ['S', 'P'].map((p) => {
+      const l = hoyL.filter((x) => x.quien === p || x.quien === 'J'), m = this.modoDe(st, p), o = p === 'S' ? 'P' : 'S';
+      const pend = l.filter((x) => !this.hechaYa(st, x));
+      const esencial = (x) => x.n === 'Cena' || x.n === 'Loza' || x.min <= 15;
+      const puedeEsperar = pend.filter((x) => !esencial(x));
+      const minPend = pend.reduce((a, x) => a + x.min, 0), margen = Math.round(minPend * 1.25 / 5) * 5, fin = 19 * 60 + margen;
+      const consejo = !l.length ? 'Día libre de tareas.' : m === 'ratos' ? 'A ratitos: cada tarea va en pasos pequeños. Lo que hagas cuenta y se puede seguir luego.'
+        : m === 'poco' ? 'Hoy con poco tiempo: lo esencial son ' + hm(pend.filter(esencial).reduce((a, x) => a + x.min, 0)) + '. ' + (puedeEsperar.length ? 'Lo demás puede esperar: ' + puedeEsperar.map((x) => x.n.toLowerCase()).join(', ') + '.' : 'No hay nada más pendiente.')
+        : (minPend ? 'Del tirón: ' + hm(minPend) + '; con margen, ' + hm(margen) + '. Si empiezas a las 19:00, terminas sobre las ' + pad(Math.floor(fin / 60)) + ':' + pad(fin % 60) + '.' : 'Todo hecho por hoy. El resto del día es tuyo.');
+      const conPasosModo = m === 'ratos' || m === 'poco';
+      return { p: p, nombre: NOM[p], color: COL[p][1], colorSuave: COL[p][0], otro: NOM[o], total: hm(this.carga(l, p)), vacio: !l.length,
+        esRatos: m === 'ratos', esPoco: m === 'poco', consejo: consejo, consejoFondo: m === 'poco' ? '#eaf6ef' : m === 'ratos' ? '#fff7e6' : '#eef2f8', esYo: p === this.yo,
+        modos: [['tiron', 'Del tirón'], ['ratos', 'A ratitos'], ['poco', 'Poco tiempo']].map((x) => ({ n: x[1], activo: m === x[0],
+          elegir: () => { const md = Object.assign({}, st.modoDia); md[st.fecha + '|' + p] = x[0]; this.guardar({ modoDia: md }, NOM[p] + ' hoy: ' + x[1].toLowerCase() + '.'); } })),
+        resto: () => puedeEsperar.length ? this.posponerVarias(st.fecha, puedeEsperar, 'Pasa a mañana: ' + puedeEsperar.map((x) => x.n.toLowerCase()).join(', ') + '. Sin problema.') : this.info('No queda nada que pueda esperar.'),
+        mano: () => { this.mandarNota('Hoy voy justo de tiempo. ¿Me echas una mano con algo de lo mío? Otro día te la echo yo.', 'mano'); this.info('Le ha llegado a ' + NOM[o] + ': «Hoy voy justo de tiempo. ¿Me echas una mano?»'); },
+        ratito: () => { for (const x of l) { const ps = this.pasosDe(x.n), h = st.prog[x.key] || []; if (ps) { const i = ps.findIndex((y, j) => !h[j]); if (i >= 0 && !st.hechas[x.key]) return this.setState({ resalte: x.key, deshacible: false, aviso: 'Un ratito: «' + ps[i] + '» de ' + x.n.toLowerCase() + '. Con eso ya avanzas.' }); } else if (!st.hechas[x.key]) return this.setState({ resalte: x.key, deshacible: false, aviso: 'Un ratito: «' + x.n + '».' }); } this.info('No queda nada pendiente hoy. A descansar.'); },
+        tareas: l.map((x) => {
+          const ps = conPasosModo ? this.pasosDe(x.n) : null, h = st.prog[x.key] || [], nh = ps ? ps.filter((y, i) => h[i]).length : 0, hecha = this.hechaYa(st, x);
+          return { n: x.n + (x.quien === 'J' ? ' · juntos' : ''), min: x.min, bg: COL[x.quien][0], fg: COL[x.quien][1], sub: (x.area || '') + (x.cambiada ? ' · cambiada' : ''),
+            resalte: st.resalte === x.key, hecha: hecha, atenuada: m === 'poco' && !esencial(x) && !hecha,
+            marcar: () => { const hh = Object.assign({}, st.hechas); if (hh[x.key]) delete hh[x.key]; else hh[x.key] = true; this.guardar({ hechas: hh }, hh[x.key] ? '«' + x.n + '» hecha. Bien.' : '«' + x.n + '» vuelve a pendiente.'); },
+            pasos: (ps || []).map((y, i) => ({ n: y, hecho: !!h[i],
+              marcar: () => { const pr = Object.assign({}, st.prog), arr = (pr[x.key] || []).slice(); for (let j = 0; j < ps.length; j++) arr[j] = !!arr[j]; arr[i] = !arr[i]; pr[x.key] = arr; const k2 = arr.filter(Boolean).length; this.guardar({ prog: pr }, k2 === ps.length ? '«' + x.n + '» terminada. Bien hecho.' : '«' + y + '» ' + (arr[i] ? 'hecho' : 'desmarcado') + ': llevas ' + k2 + ' de ' + ps.length + '.'); } })),
+            progreso: ps ? (nh === ps.length ? 'Terminada' : nh ? 'Llevas ' + nh + ' de ' + ps.length + '. Cuenta igual.' : 'Sin empezar') : '', conPasos: !!ps,
+            otro: x.quien === 'S' ? 'Patricia' : 'Samuel', mover: () => this.mover(st.fecha, x), esJ: x.quien === 'J',
+            puedePosponer: x.n !== 'Cena' && x.n !== 'Loza', posponer: () => this.posponerVarias(st.fecha, [x], '«' + x.n + '» pasa al ' + this.nombreDia(this.mas(st.fecha, 1)) + '. Sin problema.') };
+        })
+      };
+    });
+    const chip = (s) => (x) => ({ n: x.n + (x.quien === 'J' ? ' · juntos' : ''), min: x.min, bg: COL[x.quien][0], fg: COL[x.quien][1], hecha: this.hechaYa(st, x), mover: () => x.quien === 'J' ? this.info('Esta la hacen juntos.') : this.mover(s, x) });
+    const primero = this.k(new Date(Date.UTC(fD.getUTCFullYear(), fD.getUTCMonth(), 1, 12))), ini = this.lunes(primero), mes = [];
+    for (let w = 0; w < 6; w++) { const ds = []; for (let i = 0; i < 7; i++) { const s = this.mas(ini, w * 7 + i), l = this.del(st, s), f = this.d(s), es = this.espDel(st, s);
+      ds.push({ num: f.getUTCDate(), hoy: s === hoy, tag: FEST[s] ? 'Festivo' : '', mS: hm(this.carga(l, 'S')), mP: hm(this.carga(l, 'P')), esp: es.length ? 'Tiempo de ' + es.map((e) => NOM[e.quien]).join(' y ') : '', fuera: f.getUTCMonth() !== fD.getUTCMonth(), abrir: () => { this.setState({ pantalla: 'hoy', fecha: s }); window.scrollTo(0, 0); } }); }
+      if (w === 5 && ds[0].fuera) break; mes.push(ds); }
+    const per = st.periodicas.map((p) => Object.assign(perItem(p), { tipo: p.tipo }));
+    const CONS = [
+      ['Repartan según horarios y gustos', 'No por costumbre: según el trabajo de cada uno, lo que se le da mejor y lo que le apetece.', 'Guía práctica de corresponsabilidad familiar (Illes Balears, 2018)'],
+      ['Que los dos sepan hacer de todo', 'Así nadie es imprescindible y cualquiera puede cubrir al otro un mal día.', 'Guía práctica de corresponsabilidad familiar (Illes Balears, 2018)'],
+      ['Alternen y hagan cosas juntos', 'Cambiar tareas por semana o por día, y hacer algunas a la vez: cocinar o tender la ropa en pareja.', 'Guía práctica de corresponsabilidad familiar (Illes Balears, 2018)'],
+      ['Revisen el plan tras la primera semana', 'Lo que no funcione se cambia. El plan está para ayudar, no para cumplirlo a la fuerza.', 'Guía práctica de corresponsabilidad familiar (Illes Balears, 2018)'],
+      ['Quien tiene una tarea, la tiene entera', 'La piensa, la organiza y la hace. Así nadie tiene que ir recordándole nada al otro.', 'Método Fair Play, Eve Rodsky'],
+      ['El tiempo de los dos vale lo mismo', 'Y los dos necesitan un rato para sí. Por eso el tiempo propio va en el calendario.', 'Método Fair Play, Eve Rodsky'],
+      ['Hablen desde cómo se sienten', 'Mejor «hoy voy desbordado» que «nunca haces nada». Sin reproches se llega antes a un acuerdo.', 'Recomendación habitual de psicología de pareja']
+    ].map((c) => ({ titulo: c[0], texto: c[1], fuente: c[2] }));
+    const gMes = st.gastos.filter((g) => g.fecha.slice(0, 7) === st.mesDinero);
+    const varTot = gMes.reduce((a, g) => a + g.importe, 0), fijTot = st.fijos.reduce((a, f) => a + f.importe, 0), total = varTot + fijTot;
+    const parte = (x) => x.pago === 'S' ? x.importe : x.pago === 'J' ? x.importe / 2 : 0, apS = gMes.reduce((a, g) => a + parte(g), 0) + st.fijos.reduce((a, f) => a + parte(f), 0), apP = total - apS, ajuste = Math.abs(apS - total / 2);
+    const CAT = { sup: ['Lo necesario', '#34558a'], ocio: ['Ocio y caprichos', '#be185d'], cul: ['Cultura', '#6d28d9'], ext: ['Extras e imprevistos', '#c9962e'] };
+    const PAP = [['Rosa almendro', '#fbeef3'], ['Azul de enero', '#e9eef8'], ['Luz de casa', '#fff4d6']], LET = ['Caveat, cursive', 'Kalam, cursive'];
+    const horas = []; for (let h = 7; h <= 23; h++) { horas.push(pad(h) + ':00'); if (h < 23) horas.push(pad(h) + ':30'); }
+    const espHoy = this.espDel(st, st.fecha);
+    const pronto = per.filter((p) => p.resta <= 1).sort((a, b) => a.resta - b.resta).slice(0, 4);
+    const misNotas = st.notas.filter((n) => n.para === this.yo).sort((a, b) => b.id - a.id), sinLeer = misNotas.filter((n) => !n.leida);
+    const notaVista = (n) => ({ id: n.id, texto: n.texto, de: NOM[n.de], papel: PAP[n.papel || 0][1], letra: LET[n.letra || 0], fecha: new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(n.fecha)), leida: n.leida, mano: n.tipo === 'mano', abrir: () => this.leerNota(n) });
+    const icsUrl = API + '?ics=' + encodeURIComponent(this.codigo);
+    return {
+      st: st, t: t, estKey: estKey, hoy: hoy, fechaCorta: fmt({ day: 'numeric', month: 'long' }), tituloPantalla: titulos[st.pantalla], yoNombre: NOM[this.yo], otroNombre: NOM[otro], otro: otro, hm: hm, eur: eur,
+      deshacer: () => this.deshacer(), sinHistorial: st.historial.length === 0,
+      fotoUrl: Fotos.url(st.fotos[estKey]),
+      saludo: 'Hoy tienes ' + hm(this.carga(hoyL, this.yo)) + ' de tareas' + (espHoy.some((e) => e.quien === this.yo) ? ' y un rato para ti.' : '.'),
+      balanceTitulo: Math.abs(cS - cP) <= 30 ? 'Esta semana van a la par' : 'Esta semana se ha descompensado un poco',
+      cargaS: hm(cS), cargaP: hm(cP), propioS: hm(tS), propioP: hm(tP), horas: horas,
+      espaciosHoy: espHoy.map((e) => ({ texto: espT(e), color: COL[e.quien][1], mio: e.quien === this.yo, quitar: () => this.guardar({ espacios: st.espacios.filter((x) => x.id !== e.id) }, 'Tiempo propio quitado.') })),
+      espaciosSemana: espSem.map((e) => ({ texto: this.nombreDia(e.dia).replace(/^./, (c) => c.toUpperCase()) + ': ' + espT(e), color: COL[e.quien][1] })),
+      diaCols: diaCols, pronto: pronto, consejo: CONS[st.consejo % CONS.length], consejos: CONS,
+      sinLeer: sinLeer.map(notaVista), misNotas: misNotas.slice(0, 12).map(notaVista), notaAbierta: st.notas.find((n) => n.id === st.notaAbierta),
+      semana: semL.map((s, i) => { const l = this.del(st, s), S = l.filter((x) => x.quien === 'S' || x.quien === 'J'), Pp = l.filter((x) => x.quien === 'P' || x.quien === 'J');
+        return { nombre: DIAS[i], num: this.d(s).getUTCDate(), tag: FEST[s] || (s === hoy ? 'Hoy' : (i >= 5 ? 'Finde tranquilo' : '')), esHoy: s === hoy,
+          mS: hm(this.carga(l, 'S')), mP: hm(this.carga(l, 'P')), s: S.map(chip(s)), p: Pp.map(chip(s)), esp: this.espDel(st, s).map((e) => ({ texto: espT(e), color: COL[e.quien][1] })), abrir: () => { this.setState({ pantalla: 'hoy', fecha: s }); window.scrollTo(0, 0); } }; }),
+      mes: mes, icsUrl: icsUrl, webcal: icsUrl.replace(/^https:/, 'webcal:'),
+      secciones: [['invisible', 'Tareas invisibles', 'Las que no se ven: pensar, recordar, cuidar a la gata. Cuentan en el reparto igual que las demás.'], ['cuidado', 'Cada cierto tiempo', 'Mantenimiento que no va por días: el coche, la terraza, el cuarto de lavado y lo que añadan.']].map((x) => ({ titulo: x[1], sub: x[2], items: per.filter((p) => p.tipo === x[0]), anadir: () => { this.setState({ verForm: true, verEspacio: false, fSeccion: x[0] === 'invisible' ? 'invisible' : 'cada', fCada: '14' }); window.scrollTo(0, 0); } })),
+      din: { total: eur(total), variables: eur(varTot), fijos: eur(fijTot), hayGastos: gMes.length > 0 || st.fijos.length > 0,
+        presTexto: st.presupuesto.activo ? 'de ' + eur(st.presupuesto.importe) + ' · quedan ' + eur(Math.max(0, st.presupuesto.importe - varTot)) : 'sin presupuesto fijado',
+        presPct: Math.min(100, Math.round(varTot / Math.max(1, st.presupuesto.importe) * 100)) + '%',
+        parTitulo: ajuste < 15 ? 'Van a la par este mes' : ajuste < 60 ? 'Van casi a la par. Queda un pequeño ajuste.' : 'Queda un ajuste pendiente, sin prisa.', aporteS: eur(apS), aporteP: eur(apP), ajuste: eur(ajuste),
+        cats: Object.keys(CAT).map((c) => ({ n: CAT[c][0], color: CAT[c][1], total: eur(gMes.filter((g) => g.cat === c).reduce((a, g) => a + g.importe, 0)) })),
+        fijosLista: st.fijos.map((f) => ({ n: f.n, importe: eur(f.importe), pago: f.pago === 'J' ? 'a medias' : 'paga ' + NOM[f.pago], quitar: () => this.guardar({ fijos: st.fijos.filter((x) => x.id !== f.id) }, 'Gasto fijo «' + f.n + '» quitado.') })),
+        lista: gMes.slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id).map((g) => ({ concepto: g.concepto, importe: eur(g.importe), cat: CAT[g.cat][0], pago: g.pago === 'J' ? 'a medias' : 'pagó ' + NOM[g.pago], fecha: new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(this.d(g.fecha)),
+          ticket: g.ticket ? Fotos.url(g.ticket) : '', conTicket: !!g.ticket, ticketId: g.ticket,
+          quitar: () => this.guardar({ gastos: st.gastos.filter((x) => x.id !== g.id) }, 'Gasto «' + g.concepto + '» quitado.') })) },
+      temas: [['auto', 'Automática (' + TM[this.estAuto(st.fecha)].nombre.toLowerCase() + ')']].concat(Object.keys(TM).map((x) => [x, TM[x].nombre])).map((o) => ({ n: o[1], activo: st.tema === o[0], elegir: () => this.setState({ tema: o[0] }) })),
+      fotosEst: Object.keys(TM).map((x) => ({ k: x, n: TM[x].nombre, url: Fotos.url(st.fotos[x]), hay: !!st.fotos[x], fondo: TM[x].soft, borde: TM[x].main, quitar: () => { const fo = Object.assign({}, st.fotos); delete fo[x]; this.guardar({ fotos: fo }, 'Foto de ' + TM[x].nombre.toLowerCase() + ' quitada.'); } })),
+      PAP: PAP, LET: LET
+    };
+  },
+
+  // ---------- vista ----------
+  h(fn) { this.H.push(fn); return this.H.length - 1; },
+  render() {
+    const raiz = document.getElementById('app');
+    if (!raiz) return;
+    this.H = [];
+    if (!this.codigo || !this.yo) { raiz.innerHTML = this.vLogin(); return; }
+    if (!Sync.almacen) { raiz.innerHTML = '<div class="cargando">Abriendo la casa…</div>'; return; }
+    const v = this.vals();
+    document.documentElement.style.setProperty('--main', v.t.main);
+    document.documentElement.style.setProperty('--bg', v.t.bg);
+    document.documentElement.style.setProperty('--side', v.t.side);
+    document.documentElement.style.setProperty('--soft', v.t.soft);
+    const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', v.t.bg);
+    const P = v.st.pantalla;
+    const cuerpo = P === 'hoy' ? this.vHoy(v) : P === 'cal' ? this.vCal(v) : P === 'cuidado' ? this.vCuidado(v) : P === 'dinero' ? this.vDinero(v) : P === 'nosotros' ? this.vNosotros(v) : this.vAjustes(v);
+    raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>';
+  },
+  vLogin() {
+    const elegido = this.U.loginYo || '';
+    return '<div class="login"><div class="card login-card">' + LOGO + '<h1>Nuestra casa</h1><p class="sub">Cuadrante de corresponsabilidad de Samuel y Patricia.</p>'
+      + '<span class="lab">¿Quién eres?</span><div class="seg">' + ['S', 'P'].map((p) => '<button aria-pressed="' + (elegido === p) + '" data-c="' + this.h(() => { this.U.loginYo = p; this.render(); }) + '">' + NOM[p] + '</button>').join('') + '</div>'
+      + '<label class="lab">Código de la casa<input class="inp" id="login-codigo" autocomplete="off" autocapitalize="none" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
+      + '<button class="b1" data-c="' + this.h(() => this.entrar()) + '">Entrar</button>'
+      + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '') + '</div></div>';
+  },
+  async entrar() {
+    const yo = this.U.loginYo, c = (this.U.loginCodigo || '').trim();
+    if (!yo) { this.U.loginError = 'Elige quién eres.'; return this.render(); }
+    if (!c) { this.U.loginError = 'Escribe el código de la casa.'; return this.render(); }
+    this.U.loginError = 'Comprobando…'; this.render();
+    try { await Sync.llamar({ api: 'hola', c: c }); } catch (e) { this.U.loginError = e.message.indexOf('código') >= 0 ? 'El código no es correcto.' : 'No hay conexión con la casa. Prueba en un momento.'; return this.render(); }
+    this.codigo = c; this.yo = yo; this.U.loginError = '';
+    localStorage.setItem('casa.codigo', c); localStorage.setItem('casa.yo', yo);
+    this.render(); Sync.consultar();
+  },
+  salir() { localStorage.removeItem('casa.codigo'); localStorage.removeItem('casa.yo'); localStorage.removeItem('casa.almacen'); this.codigo = ''; this.yo = ''; Sync.almacen = null; Sync.v = 0; this.render(); },
+  vNav(v) {
+    const NAV = [['hoy', 'Hoy', '⌂'], ['cal', 'Calendario', '▦'], ['cuidado', 'Casa', '↻'], ['dinero', 'Dinero', '€'], ['nosotros', 'Nosotros', '♥'], ['ajustes', 'Ajustes', '✿']];
+    return '<nav class="nav" aria-label="Secciones"><div class="navlogo">' + LOGO + '<div><b>Nuestra casa</b><span>Samuel y Patricia</span></div></div>'
+      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + n[2] + (n[0] === 'nosotros' && v.sinLeer.length ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
+      + '<div class="navyo"><span class="sub">Estás como <b>' + v.yoNombre + '</b></span></div></nav>';
+  },
+  vCabecera(v) {
+    const st = v.st;
+    let s = '<div class="cab"><div><p class="sub fuerte">' + v.t.nombre + ' · ' + v.fechaCorta + (Sync.sinConexion ? ' · <span class="offline">sin conexión, se guardará al volver</span>' : Sync.pendientes.length ? ' · guardando…' : '') + '</p><h1>' + esc(v.tituloPantalla) + '</h1></div>'
+      + '<div class="fila"><button class="b2" ' + (v.sinHistorial ? 'disabled' : '') + ' data-c="' + this.h(v.deshacer) + '">↶ Deshacer</button><button class="b1" data-c="' + this.h(() => this.setState({ verForm: true, verEspacio: false, fSeccion: st.pantalla === 'cuidado' ? 'cada' : 'dia' })) + '">+ Añadir tarea</button></div></div>';
+    if (st.aviso) s += '<div class="aviso" role="status"><span>' + esc(st.aviso) + '</span>' + (st.deshacible && st.historial.length ? '<button data-c="' + this.h(v.deshacer) + '">Deshacer</button>' : '') + '<button class="x" aria-label="Cerrar aviso" data-c="' + this.h(() => this.setState({ aviso: '', resalte: '' })) + '">×</button></div>';
+    if (st.verForm) {
+      const dDia = 'Solo el ' + this.nombreDia(st.fecha), dSem = 'Cada ' + new Intl.DateTimeFormat('es-ES', { weekday: 'long', timeZone: 'UTC' }).format(this.d(st.fecha)), sinCada = st.fSeccion === 'dia' || st.fSeccion === 'semanal';
+      s += '<div class="card form" style="border:2px solid var(--main)">'
+        + '<label class="lab w2">Tarea nueva<input class="inp" placeholder="Ej.: limpiar los cuadros" value="' + esc(st.fNombre) + '" data-in="' + this.h((e) => { this.U.fNombre = e.target.value; }) + '"></label>'
+        + sel('Dónde va', 'fSeccion', st.fSeccion, [['dia', dDia], ['semanal', dSem], ['cada', 'Cada cierto tiempo'], ['invisible', 'Tarea invisible']], this)
+        + sel('Cada cuánto', 'fCada', st.fCada, [['2', 'Cada 2 días'], ['3', 'Cada 3 días'], ['7', 'Cada semana'], ['10', 'Cada 10 días'], ['14', 'Cada 2 semanas'], ['30', 'Cada mes'], ['90', 'Cada 3 meses'], ['180', 'Cada 6 meses']], this, sinCada)
+        + sel('Tiempo', 'fMin', st.fMin, [5, 10, 15, 20, 30, 45, 60].map((m) => [String(m), m + ' min']), this)
+        + sel('Quién', 'fQuien', st.fQuien, [['auto', 'Que lo decida la app'], ['S', 'Samuel'], ['P', 'Patricia'], ['J', 'Juntos']], this)
+        + '<div class="fila"><button class="b1" data-c="' + this.h(() => this.anadir()) + '">Añadir</button><button class="b3" data-c="' + this.h(() => this.setState({ verForm: false })) + '">Cancelar</button></div></div>';
+    }
+    return s;
+  },
+  vHoy(v) {
+    const st = v.st, t = v.t;
+    let s = '';
+    v.sinLeer.forEach((n) => { s += '<button class="notabanner" data-c="' + this.h(() => { n.abrir(); this.ir('nosotros'); }) + '"><span>♥</span> ' + (n.mano ? n.de + ' te pide una mano' : 'Tienes una nota de ' + n.de) + '. Tócala para leerla.</button>'; });
+    s += '<div class="g2"><div class="hero">' + (v.fotoUrl ? '<img src="' + v.fotoUrl + '" alt="Foto de la estación">' : '<svg aria-hidden="true" viewBox="0 0 210 190" class="arte">' + t.arte + '</svg>')
+      + '<div class="saludo"><b>Hola, ' + v.yoNombre + '</b><span>' + esc(v.saludo) + '</span></div></div>'
+      + '<div class="card centro"><span class="tit-ico">' + CORAZON + v.balanceTitulo + '</span><span>Tareas, invisibles incluidas: <b style="color:#2f5fb3">Samuel ' + v.cargaS + '</b> · <b style="color:#be185d">Patricia ' + v.cargaP + '</b></span>'
+      + '<span style="color:#1d5c3c">Tiempo propio: Samuel ' + v.propioS + ' · Patricia ' + v.propioP + '</span><button class="b2 verde" data-c="' + this.h(() => this.setState({ verEspacio: true, verForm: false })) + '">+ Reservar mi tiempo</button></div></div>';
+    if (st.verEspacio) {
+      s += '<div class="card form" style="border:2px solid #3f8f66">' + sel('Cuándo', 'eCuando', st.eCuando, [['una', 'Solo el ' + this.nombreDia(st.fecha)], ['semanal', 'Cada ' + new Intl.DateTimeFormat('es-ES', { weekday: 'long', timeZone: 'UTC' }).format(this.d(st.fecha))]], this)
+        + sel('Desde', 'eDesde', st.eDesde, v.horas.map((h) => [h, h]), this) + sel('Hasta', 'eHasta', st.eHasta, v.horas.map((h) => [h, h]), this)
+        + '<label class="lab w2">Para qué (solo lo ves tú)<input class="inp" placeholder="Ej.: leer, caminar, nada" value="' + esc(st.eNota) + '" data-in="' + this.h((e) => { this.U.eNota = e.target.value; }) + '"></label>'
+        + '<div class="fila"><button class="b1" style="background:#3f8f66" data-c="' + this.h(() => this.reservar()) + '">Reservar para ' + v.yoNombre + '</button><button class="b3" data-c="' + this.h(() => this.setState({ verEspacio: false })) + '">Cancelar</button></div></div>';
+    }
+    s += '<div class="franja"><b>Tiempo para cada uno hoy</b>' + (v.espaciosHoy.length ? v.espaciosHoy.map((e) => '<span class="pill" style="color:' + e.color + '">' + esc(e.texto) + (e.mio ? ' <button class="mini" aria-label="Quitar" data-c="' + this.h(e.quitar) + '">×</button>' : '') + '</span>').join('') : '<span>Hoy nadie ha reservado su rato.</span>') + '</div>';
+    s += '<div class="cab2"><div class="fila"><button class="b2 cuad" aria-label="Día anterior" data-c="' + this.h(() => this.setState({ fecha: this.mas(st.fecha, -1) })) + '">‹</button><button class="b2" data-c="' + this.h(() => this.setState({ fecha: hoyReal() })) + '">Hoy</button><button class="b2 cuad" aria-label="Día siguiente" data-c="' + this.h(() => this.setState({ fecha: this.mas(st.fecha, 1) })) + '">›</button></div><span class="sub">Toca «Pasar» si hoy le viene mejor al otro. Todo se puede deshacer.</span></div>';
+    s += '<div class="g2">' + v.diaCols.map((c) => {
+      let x = '<div class="card"><div class="entre"><span class="persona" style="color:' + c.color + '">' + c.nombre + '</span><span class="sub fuerte">' + c.total + ' hoy</span></div>'
+        + '<div class="seg" role="group" aria-label="Cómo lo hago hoy">' + c.modos.map((m) => '<button aria-pressed="' + m.activo + '" style="' + (m.activo ? 'color:' + c.color : '') + '" data-c="' + this.h(m.elegir) + '">' + m.n + '</button>').join('') + '</div>'
+        + '<div class="consejo" style="background:' + c.consejoFondo + '">' + esc(c.consejo) + '</div>';
+      if (c.esPoco) x += '<div class="fila"><button class="b2 peq" data-c="' + this.h(c.resto) + '">Pasar lo que puede esperar a mañana</button>' + (c.esYo ? '<button class="b2 peq" data-c="' + this.h(c.mano) + '">Pedir una mano a ' + c.otro + '</button>' : '') + '</div>';
+      if (c.esRatos) x += '<button class="b3" style="background:' + c.colorSuave + ';color:' + c.color + ';align-self:flex-start" data-c="' + this.h(c.ratito) + '">¿Tengo 10 minutos? Dime qué hago</button>';
+      x += c.tareas.map((tk) => '<div class="tarea' + (tk.resalte ? ' resalte' : '') + '" style="background:' + tk.bg + ';opacity:' + (tk.atenuada ? 0.6 : 1) + '"><div class="fila nw">'
+        + (tk.conPasos ? '' : '<button class="check" aria-label="Marcar ' + esc(tk.n) + ' como hecha" aria-pressed="' + tk.hecha + '" style="border-color:' + tk.fg + ';background:' + (tk.hecha ? tk.fg : '#fff') + '" data-c="' + this.h(tk.marcar) + '">' + (tk.hecha ? '✓' : '') + '</button>')
+        + '<span class="tnom"><b style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</b><small>' + esc(tk.sub) + '</small></span><b style="color:' + tk.fg + '">' + tk.min + '′</b></div>'
+        + (tk.conPasos ? '<div class="fila">' + tk.pasos.map((p) => '<button class="paso" aria-pressed="' + p.hecho + '" style="' + (p.hecho ? 'background:' + tk.fg + ';border-color:' + tk.fg + ';color:#fff' : '') + '" data-c="' + this.h(p.marcar) + '">' + p.n + '</button>').join('') + '</div><small class="fuerte">' + tk.progreso + '</small>' : '')
+        + '<div class="fila">' + (tk.esJ ? '' : '<button class="b3" data-c="' + this.h(tk.mover) + '">Pasar a ' + tk.otro + ' ⇄</button>') + (tk.puedePosponer ? '<button class="b3" data-c="' + this.h(tk.posponer) + '">Mejor mañana →</button>' : '') + '</div></div>').join('');
+      if (c.vacio) x += '<span class="sub">Hoy no tiene nada. A descansar.</span>';
+      return x + '</div>';
+    }).join('') + '</div>';
+    s += '<div class="g2"><div class="card"><div class="entre"><h2>Toca pronto</h2><button class="b3 gris" data-c="' + this.h(() => this.ir('cuidado')) + '">Ver todo →</button></div>'
+      + (v.pronto.length ? v.pronto.map((p) => '<div class="pronto"><span><b>' + esc(p.n) + '</b><br><small>' + esc(p.hace) + ' · ' + p.quien + '</small></span><small class="estado">' + p.estado + '</small>' + (p.partes.length ? '' : '<button class="b3 oscuro" data-c="' + this.h(p.hecho) + '">Hecho hoy</button>') + '</div>').join('') : '<span class="sub">Todo al día.</span>')
+      + '<div class="form sep"><label class="lab w2">¿Ha surgido algo?<input class="inp" placeholder="Ej.: se ha roto un vaso, hay que barrer" value="' + esc(st.surgeTexto) + '" data-in="' + this.h((e) => { this.U.surgeTexto = e.target.value; }) + '"></label><button class="b1" data-c="' + this.h(() => this.surge()) + '">Apuntar</button></div><span class="sub">Lo que surge va para quien lleve menos esa semana.</span></div>'
+      + '<div class="card" style="background:var(--soft)"><small class="eti">CONSEJO DE CORRESPONSABILIDAD</small><b class="grande">' + v.consejo.titulo + '</b><span>' + v.consejo.texto + '</span><small class="sub">' + v.consejo.fuente + '</small>'
+      + '<div class="fila"><button class="b3" data-c="' + this.h(() => this.setState({ consejo: st.consejo + 1 })) + '">Otro consejo</button><button class="b3" data-c="' + this.h(() => this.ir('nosotros')) + '">Dejar una nota a ' + v.otroNombre + ' ♥</button></div></div></div>';
+    return s;
+  },
+  reservar() {
+    const st = this.full();
+    if (this.minEsp({ desde: st.eDesde, hasta: st.eHasta }) <= 0) return this.info('La hora de fin tiene que ser después de la de inicio.');
+    const e = { id: nid(), quien: this.yo, desde: st.eDesde, hasta: st.eHasta, nota: (st.eNota || '').trim() };
+    if (st.eCuando === 'semanal') e.dow = this.dow(st.fecha); else e.fecha = st.fecha;
+    this.guardar({ espacios: st.espacios.concat([e]), verEspacio: false, eNota: '' }, 'Reservado: tiempo de ' + NOM[this.yo] + ' de ' + e.desde + ' a ' + e.hasta + (e.dow !== undefined ? ', cada semana.' : '.'));
+  },
+  surge() {
+    const st = this.full(), n = (st.surgeTexto || '').trim();
+    if (!n) return this.info('Escribe qué ha surgido.');
+    const q = this.quienAuto(st);
+    this.guardar({ extras: st.extras.concat([{ id: nid(), fecha: st.fecha, n: n, min: 15, quien: q, area: 'Ha surgido' }]), surgeTexto: '' }, '«' + n + '» para ' + NOM[q] + ', que esta semana lleva un poco menos.');
+  },
+  vCal(v) {
+    const st = v.st, fD = this.d(st.fecha);
+    let s = '<div class="cab2"><div class="seg" role="group" aria-label="Vista">' + [['semana', 'Semana'], ['mes', 'Mes']].map((x) => '<button aria-pressed="' + (st.vistaCal === x[0]) + '" data-c="' + this.h(() => this.setState({ vistaCal: x[0] })) + '">' + x[1] + '</button>').join('') + '</div>'
+      + '<div class="fila"><button class="b2 cuad" aria-label="Anterior" data-c="' + this.h(() => this.setState({ fecha: st.vistaCal === 'mes' ? this.k(new Date(Date.UTC(fD.getUTCFullYear(), fD.getUTCMonth() - 1, 1, 12))) : this.mas(st.fecha, -7) })) + '">‹</button><button class="b2" data-c="' + this.h(() => this.setState({ fecha: hoyReal() })) + '">Hoy</button><button class="b2 cuad" aria-label="Siguiente" data-c="' + this.h(() => this.setState({ fecha: st.vistaCal === 'mes' ? this.k(new Date(Date.UTC(fD.getUTCFullYear(), fD.getUTCMonth() + 1, 1, 12))) : this.mas(st.fecha, 7) })) + '">›</button></div>'
+      + '<div class="fila"><button class="b2" data-c="' + this.h(() => this.azar()) + '">Repartir al azar</button><button class="b1" data-c="' + this.h(() => this.setState({ exportado: !st.exportado })) + '">Llevar a mi calendario</button></div></div>';
+    if (st.exportado) s += '<div class="card"><b>Suscribirse al calendario de la casa</b><span class="sub">Se actualiza solo cada pocas horas. Cada uno lo hace una vez en su teléfono.</span>'
+      + '<div class="fila"><a class="b1 enlace" href="' + esc(v.webcal) + '">Añadir al Calendario del iPhone o Mac</a><button class="b2" data-c="' + this.h(() => { copiar(v.icsUrl); this.info('Enlace copiado. En Google Calendar: Otros calendarios → + → Desde URL, y pégalo.'); }) + '">Copiar enlace para Google Calendar</button></div></div>';
+    if (st.vistaCal === 'semana') {
+      s += '<div class="g7">' + v.semana.map((d) => '<div class="dia' + (d.esHoy ? ' hoy' : '') + '"><button class="diacab" data-c="' + this.h(d.abrir) + '"><b>' + d.nombre + '</b><span class="num">' + d.num + '</span></button><small class="tag">' + esc(d.tag) + '</small>'
+        + '<small class="per" style="color:#2f5fb3">SAMUEL · ' + d.mS + '</small>' + d.s.map((tk) => chipH(tk, this)).join('')
+        + '<small class="per" style="color:#be185d">PATRICIA · ' + d.mP + '</small>' + d.p.map((tk) => chipH(tk, this)).join('')
+        + d.esp.map((e) => '<small class="espchip" style="color:' + e.color + '">' + esc(e.texto) + '</small>').join('') + '</div>').join('') + '</div><span class="sub">Toca una tarea para pasarla al otro. Toca el día para abrirlo.</span>';
+    } else {
+      s += '<div class="card mesc"><div class="gm cabm">' + ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((x) => '<span>' + x + '</span>').join('') + '</div>'
+        + v.mes.map((sem) => '<div class="gm">' + sem.map((d) => '<button class="mcell' + (d.hoy ? ' hoy' : '') + '" style="opacity:' + (d.fuera ? 0.45 : 1) + '" aria-label="' + d.num + ': abrir el día" data-c="' + this.h(d.abrir) + '"><span class="entre"><b>' + d.num + '</b><small class="tag">' + d.tag + '</small></span><small class="mdet s">Samuel · ' + d.mS + '</small><small class="mdet p">Patricia · ' + d.mP + '</small><small class="mdet e">' + d.esp + '</small>' + (d.esp ? '<small class="mdot">♥</small>' : '') + '</button>').join('') + '</div>').join('')
+        + '<span class="sub">Toquen un día para abrirlo. En verde, el tiempo propio.</span></div>';
+    }
+    return s;
+  },
+  vCuidado(v) {
+    return '<p class="sub intro">Lo que no va por días: tiene un contador y avisa cuando toca. Las invisibles son las que no se ven pero cansan: pensar, recordar, tener a la gata limpia.</p>'
+      + v.secciones.map((sec) => '<div class="card"><div class="entre"><span><h2>' + sec.titulo + '</h2><p class="sub">' + sec.sub + '</p></span><button class="b2" data-c="' + this.h(sec.anadir) + '">+ Añadir</button></div><div class="g3">'
+        + sec.items.map((p) => '<div class="peri" style="background:' + p.fondo + '"><span class="entre"><b>' + esc(p.n) + '</b><button class="quien" style="color:' + p.colQuien + '" data-c="' + this.h(p.mover) + '">' + p.quien + '</button></span>'
+          + '<small class="sub">' + esc(p.hace) + ' · ' + esc(p.texto) + '</small><div class="barra"><div style="width:' + p.pct + ';background:' + p.barra + '"></div></div>'
+          + p.partes.map((y) => '<span class="entre"><small><b style="color:' + y.color + '">' + esc(y.texto) + '</b> · ' + y.hace + '</small><button class="b3 oscuro" data-c="' + this.h(y.hecho) + '">Hecho</button></span>').join('')
+          + '<span class="entre"><small class="fuerte" style="color:' + p.colEstado + '">' + p.estado + '</small><span class="fila nw">' + (p.partes.length ? '' : '<button class="b3 oscuro" data-c="' + this.h(p.hecho) + '">Hecho hoy</button>') + (p.id > 100 ? '<button class="b3" aria-label="Quitar" data-c="' + this.h(p.quitar) + '">×</button>' : '') + '</span></span></div>').join('')
+        + '</div></div>').join('');
+  },
+  vDinero(v) {
+    const st = v.st, d = v.din, mD = this.d(st.mesDinero + '-15');
+    const cambiaMes = (n) => () => this.setState({ mesDinero: this.k(new Date(Date.UTC(mD.getUTCFullYear(), mD.getUTCMonth() + n, 15, 12))).slice(0, 7) });
+    let s = '<div class="cab2"><div class="fila"><button class="b2 cuad" aria-label="Mes anterior" data-c="' + this.h(cambiaMes(-1)) + '">‹</button><button class="b2" data-c="' + this.h(() => this.setState({ mesDinero: hoyReal().slice(0, 7) })) + '">Este mes</button><button class="b2 cuad" aria-label="Mes siguiente" data-c="' + this.h(cambiaMes(1)) + '">›</button></div><span class="sub">Solo gastos de casa. Se suma solo.</span></div>';
+    s += '<div class="g4"><div class="card kpi"><small class="sub">Gastado este mes</small><b>' + d.total + '</b><small class="sub">fijos + compras</small></div><div class="card kpi"><small class="sub">Compras y casa</small><b>' + d.variables + '</b><small class="sub">' + d.presTexto + '</small></div>'
+      + '<div class="card kpi"><small class="sub">Gastos fijos</small><b>' + d.fijos + '</b><small class="sub">cada mes</small></div><div class="card kpi" style="background:#fbeef3"><small class="sub">Entre los dos</small><b class="medio">' + (d.hayGastos ? d.parTitulo : 'Aún no hay gastos este mes') + '</b>' + (d.hayGastos ? '<button class="b3" data-c="' + this.h(() => this.setState({ detalleDinero: !st.detalleDinero })) + '">' + (st.detalleDinero ? 'Ocultar detalle' : 'Ver detalle') + '</button>' : '') + '</div></div>';
+    if (st.detalleDinero && d.hayGastos) s += '<div class="card fila"><span>Aportado por Samuel: <b>' + d.aporteS + '</b></span><span>Aportado por Patricia: <b>' + d.aporteP + '</b></span><span>Para quedar a medias, el ajuste es de <b>' + d.ajuste + '</b>. Lo pueden hacer cuando les venga bien.</span></div>';
+    s += '<div class="g2"><div class="card"><h2>Apuntar un gasto de casa</h2><div class="form">'
+      + '<label class="lab w2">Concepto<input class="inp" placeholder="Ej.: compra del súper" value="' + esc(st.gConcepto) + '" data-in="' + this.h((e) => { this.U.gConcepto = e.target.value; }) + '"></label>'
+      + '<label class="lab">Importe (€)<input class="inp" inputmode="decimal" placeholder="0,00" value="' + esc(st.gImporte) + '" data-in="' + this.h((e) => { this.U.gImporte = e.target.value; }) + '"></label>'
+      + sel('Tipo', 'gCat', st.gCat, [['sup', 'Lo necesario'], ['ocio', 'Ocio y caprichos'], ['cul', 'Cultura'], ['ext', 'Extras e imprevistos']], this)
+      + sel('Pagó', 'gPago', st.gPago, [['S', 'Samuel'], ['P', 'Patricia'], ['J', 'A medias (cuenta común)']], this) + '</div>'
+      + '<div class="fila"><label class="b2 archivo">' + (st.gTicketCargando ? 'Subiendo foto…' : st.gTicket ? 'Cambiar la foto del ticket' : 'Foto del ticket (opcional)') + '<input type="file" accept="image/jpeg,image/png,image/webp,image/heic" data-ch="' + this.h((e) => this.subirTicket(e)) + '"></label>'
+      + (st.gTicket ? '<img class="miniatura" alt="Ticket" src="' + Fotos.url(st.gTicket) + '">' : '') + '<button class="b1" ' + (st.gTicketCargando ? 'disabled' : '') + ' data-c="' + this.h(() => this.apuntarGasto()) + '">Apuntar</button></div>'
+      + '<div class="lista">' + (d.lista.length ? d.lista.map((g) => '<div class="gasto">' + (g.conTicket ? (g.ticket ? '<button class="tk" aria-label="Ver ticket" data-c="' + this.h(() => this.setState({ verTicket: g.ticketId })) + '"><img alt="Ticket de ' + esc(g.concepto) + '" src="' + g.ticket + '"></button>' : '<span class="tk vacio">…</span>') : '<span class="tk sin"></span>')
+        + '<span class="flex1"><b>' + esc(g.concepto) + '</b><br><small class="sub">' + g.fecha + ' · ' + g.cat + ' · ' + g.pago + '</small></span><b class="nw">' + g.importe + '</b><button class="b3 gris" aria-label="Quitar gasto" data-c="' + this.h(g.quitar) + '">×</button></div>').join('') : '<span class="sub">Todavía no hay gastos apuntados este mes.</span>') + '</div></div>';
+    s += '<div class="col"><div class="card"><h2>Presupuesto del mes</h2><label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (st.presupuesto.activo ? 'checked' : '') + ' data-ch="' + this.h(() => this.guardar({ presupuesto: Object.assign({}, st.presupuesto, { activo: !st.presupuesto.activo }) }, st.presupuesto.activo ? 'Presupuesto desactivado.' : 'Presupuesto activado.')) + '"> Usar presupuesto para compras y casa</label>'
+      + (st.presupuesto.activo ? '<label class="lab">Importe al mes (€)<input class="inp" inputmode="decimal" value="' + st.presupuesto.importe + '" data-ch="' + this.h((e) => { const n = Number(String(e.target.value).replace(',', '.')); if (n >= 0) this.guardar({ presupuesto: Object.assign({}, st.presupuesto, { importe: n }) }, 'Presupuesto del mes: ' + v.eur(n) + '.'); }) + '"></label><div class="barra grande"><div style="width:' + d.presPct + ';background:var(--main)"></div></div>' : '')
+      + d.cats.map((c) => '<div class="entre"><span><i class="bola" style="background:' + c.color + '"></i>' + c.n + '</span><b>' + c.total + '</b></div>').join('') + '</div>';
+    s += '<div class="card"><div class="entre"><h2>Gastos fijos</h2><button class="b2" data-c="' + this.h(() => this.setState({ verFijo: !st.verFijo })) + '">+ Añadir</button></div><span class="sub">Alquiler, luz, agua, internet… Se suman cada mes.</span>'
+      + (st.verFijo ? '<div class="form"><label class="lab w2">Concepto<input class="inp" placeholder="Ej.: alquiler" value="' + esc(st.xConcepto) + '" data-in="' + this.h((e) => { this.U.xConcepto = e.target.value; }) + '"></label><label class="lab">Importe (€)<input class="inp" inputmode="decimal" value="' + esc(st.xImporte) + '" data-in="' + this.h((e) => { this.U.xImporte = e.target.value; }) + '"></label>'
+        + sel('Quién paga', 'xPago', st.xPago, [['J', 'A medias'], ['S', 'Samuel'], ['P', 'Patricia']], this) + '<button class="b1" data-c="' + this.h(() => this.anadirFijo()) + '">Añadir</button></div>' : '')
+      + d.fijosLista.map((f) => '<div class="entre"><span>' + esc(f.n) + ' <small class="sub">· ' + f.pago + '</small></span><span class="fila nw"><b>' + f.importe + '</b><button class="b3 gris" aria-label="Quitar" data-c="' + this.h(f.quitar) + '">×</button></span></div>').join('') + '</div>';
+    s += '<div class="card" style="background:var(--soft)"><h2>Cierre de mes, al estilo kakebo</h2><span>· ¿Cuánto pensábamos gastar y cuánto hemos gastado?</span><span>· ¿Qué gasto nos ha compensado de verdad?</span><span>· ¿Qué cambiamos el mes que viene?</span><small class="sub">Diez minutos juntos, sin reproches.</small></div></div></div>';
+    if (st.verTicket) s += '<div class="velo" data-c="' + this.h(() => this.setState({ verTicket: '' })) + '"><img alt="Ticket" src="' + Fotos.url(st.verTicket) + '"><span>Toca para cerrar</span></div>';
+    return s;
+  },
+  async subirTicket(e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    this.setState({ gTicketCargando: true });
+    try { const id = await Fotos.subir(f, 'ticket'); this.setState({ gTicket: id, gTicketCargando: false }); } catch (err) { this.setState({ gTicketCargando: false, aviso: 'No se ha podido subir la foto. Prueba otra vez.', deshacible: false }); }
+  },
+  apuntarGasto() {
+    const st = this.full(), imp = Math.round(Number(String(st.gImporte).replace(',', '.')) * 100) / 100, c = (st.gConcepto || '').trim();
+    if (!c || !(imp > 0)) return this.info('Escribe el concepto y el importe.');
+    const fecha = st.mesDinero === hoyReal().slice(0, 7) ? hoyReal() : st.mesDinero + '-01';
+    this.guardar({ gastos: st.gastos.concat([{ id: nid(), fecha: fecha, concepto: c, importe: imp, cat: st.gCat, pago: st.gPago, ticket: st.gTicket || '' }]), gConcepto: '', gImporte: '', gTicket: '' }, 'Apuntado: ' + c + ', ' + new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(imp) + '. El total se ha actualizado.');
+  },
+  anadirFijo() {
+    const st = this.full(), imp = Math.round(Number(String(st.xImporte).replace(',', '.')) * 100) / 100, c = (st.xConcepto || '').trim();
+    if (!c || !(imp > 0)) return this.info('Escribe el concepto y el importe.');
+    this.guardar({ fijos: st.fijos.concat([{ id: nid(), n: c, importe: imp, pago: st.xPago }]), xConcepto: '', xImporte: '', verFijo: false }, 'Gasto fijo «' + c + '» añadido.');
+  },
+  vNosotros(v) {
+    const st = v.st, papel = v.PAP[st.notaPapel][1], letra = v.LET[st.notaLetra];
+    let s = '<div class="g2"><div class="col"><div class="card"><h2>Una nota para ' + v.otroNombre + '</h2>'
+      + '<div class="papel" style="background:' + papel + '"><span id="nota-vista" style="font-family:' + letra + '">' + esc(st.notaTexto || 'Gracias por cuidar tanto la casa esta semana.') + '</span><span style="font-family:' + letra + ';font-size:19px;color:#4a5468">' + v.yoNombre + ' · para ' + v.otroNombre + '</span></div>'
+      + '<div class="fila">' + ['Gracias por lo de hoy', 'Hoy descansas tú, yo me encargo', '¿Cena fuera este finde?'].map((x) => '<button class="b3 gris" data-c="' + this.h(() => this.setState({ notaTexto: x + '.', notaEnviada: false })) + '">' + x + '</button>').join('') + '</div>'
+      + '<label class="lab">Escribe lo que quieras<textarea class="inp area" maxlength="300" data-in="' + this.h((e) => { this.U.notaTexto = e.target.value; this.U.notaEnviada = false; const el = document.getElementById('nota-vista'); if (el) el.textContent = e.target.value || 'Gracias por cuidar tanto la casa esta semana.'; }) + '">' + esc(st.notaTexto) + '</textarea></label>'
+      + '<div class="fila"><span class="sub fuerte">Papel</span>' + v.PAP.map((p, i) => '<button class="color" aria-label="Papel ' + p[0] + '" aria-pressed="' + (st.notaPapel === i) + '" style="background:' + p[1] + '" data-c="' + this.h(() => this.setState({ notaPapel: i })) + '"></button>').join('')
+      + '<span class="sub fuerte">Letra</span>' + v.LET.map((f, i) => '<button class="letra" aria-pressed="' + (st.notaLetra === i) + '" style="font-family:' + f + '" data-c="' + this.h(() => this.setState({ notaLetra: i })) + '">Aa</button>').join('') + '</div>'
+      + '<button class="b1 rosa" data-c="' + this.h(() => { const tx = (this.U.notaTexto || '').trim() || 'Gracias por cuidar tanto la casa esta semana.'; this.mandarNota(tx); this.setState({ notaEnviada: true, notaTexto: '', aviso: 'Nota enviada a ' + v.otroNombre + '. Le aparecerá al abrir la app.', deshacible: false }); }) + '">' + (st.notaEnviada ? 'Nota enviada a ' + v.otroNombre + ' ♥' : 'Enviar a ' + v.otroNombre + ' ♥') + '</button></div>';
+    s += '<div class="card"><h2>Notas que te han dejado</h2>' + (v.misNotas.length ? v.misNotas.map((n) => '<button class="notamini" style="background:' + n.papel + '" data-c="' + this.h(n.abrir) + '"><span style="font-family:' + n.letra + '">' + esc(n.texto) + '</span><small class="sub">' + n.de + ' · ' + n.fecha + (n.leida ? '' : ' · nueva') + '</small></button>').join('') : '<span class="sub">Aún no te han dejado ninguna. Cuando llegue, la verás aquí y en Hoy.</span>') + '</div></div>';
+    s += '<div class="col"><div class="card"><h2>Cómo nos organizamos</h2>' + v.consejos.map((c) => '<div class="cons"><b>' + c.titulo + '</b><br><span>' + c.texto + '</span></div>').join('') + '<small class="sub">Fuentes: «Guía práctica de corresponsabilidad familiar» del Govern de les Illes Balears (2018) y el método Fair Play de Eve Rodsky.</small></div>'
+      + '<div class="card" style="background:#eaf6ef"><h2 style="color:#1d5c3c">Tiempo para cada uno</h2><span>Esta semana: Samuel ' + v.propioS + ' · Patricia ' + v.propioP + '. Al repartir tareas, este tiempo no se toca.</span>' + v.espaciosSemana.map((e) => '<span class="fuerte" style="color:' + e.color + '">' + esc(e.texto) + '</span>').join('') + '<button class="b2 verde" data-c="' + this.h(() => { this.setState({ pantalla: 'hoy', verEspacio: true, verForm: false }); window.scrollTo(0, 0); }) + '">+ Reservar mi tiempo</button></div></div></div>';
+    if (v.notaAbierta) { const n = v.notaAbierta; s += '<div class="velo" data-c="' + this.h(() => this.setState({ notaAbierta: '' })) + '"><div class="papel grande" style="background:' + v.PAP[n.papel || 0][1] + '"><span style="font-family:' + v.LET[n.letra || 0] + '">' + esc(n.texto) + '</span><span style="font-family:' + v.LET[n.letra || 0] + ';font-size:21px;color:#4a5468">' + NOM[n.de] + ' · para ' + NOM[n.para] + '</span></div><span>Toca para cerrar</span></div>'; }
+    return s;
+  },
+  vAjustes(v) {
+    const st = v.st, aj = st.ajustes || { correo: {}, avisoCorreo: {} };
+    let s = '<div class="card"><h2>Estación y fotos</h2><p class="sub">La casa cambia de colores sola según la fecha. Si prefieren otra estación, la eligen aquí.</p><div class="fila">' + v.temas.map((o) => '<button class="b2" aria-pressed="' + o.activo + '" style="' + (o.activo ? 'border-color:var(--main);background:var(--soft)' : '') + '" data-c="' + this.h(o.elegir) + '">' + o.n + '</button>').join('') + '</div>'
+      + '<div class="g4">' + v.fotosEst.map((f) => '<label class="fotoest" style="background:' + f.fondo + ';border-color:' + f.borde + '">' + (f.url ? '<img alt="Foto de ' + f.n + '" src="' + f.url + '">' : '') + '<span>' + f.n + ' · ' + (f.hay ? 'cambiar foto' : 'subir foto') + '</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic" aria-label="Subir foto de ' + f.n + '" data-ch="' + this.h((e) => this.subirFotoEst(e, f.k)) + '"></label>').join('') + '</div><p class="sub">Mientras una estación no tenga foto, se ve su dibujo.</p></div>';
+    s += '<div class="card"><h2>Avisos por correo</h2><p class="sub">Las notas siempre llegan a la app. Si quieres, también te llegan al correo.</p><div class="form"><label class="lab w2">Mi correo<input class="inp" type="email" autocomplete="email" value="' + esc(aj.correo[this.yo] || '') + '" data-ch="' + this.h((e) => { const a = clon(aj); a.correo[this.yo] = e.target.value.trim(); this.setState({ ajustes: a, aviso: 'Correo guardado.', deshacible: false }); }) + '"></label>'
+      + '<label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (aj.avisoCorreo[this.yo] ? 'checked' : '') + ' data-ch="' + this.h(() => { const a = clon(aj); a.avisoCorreo[this.yo] = !a.avisoCorreo[this.yo]; this.setState({ ajustes: a }); }) + '"> Avisarme también por correo</label></div></div>';
+    s += '<div class="card"><h2>Instalar en el móvil</h2><span><b>iPhone:</b> abre esta página en Safari, toca Compartir y luego «Añadir a pantalla de inicio».</span><span><b>Android:</b> en Chrome, toca el menú ⋮ y «Instalar aplicación».</span><small class="sub">Versión ' + VERSION_APP + '. Las actualizaciones llegan solas al abrirla.</small></div>';
+    s += '<div class="card"><h2>Sesión</h2><span>Estás como <b>' + v.yoNombre + '</b>.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => this.salir()) + '">Salir o cambiar de persona</button></div>';
+    return s;
+  },
+  async subirFotoEst(e, k) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    this.info('Subiendo la foto…');
+    try { const id = await Fotos.subir(f, 'estacion-' + k); const fo = Object.assign({}, this.full().fotos); fo[k] = id; this.guardar({ fotos: fo }, 'Foto guardada.'); } catch (err) { this.info('No se ha podido subir la foto. Prueba otra vez.'); }
+  }
+};
+
+function sel(et, campo, val, opciones, app, desact) {
+  return '<label class="lab">' + et + '<select class="inp" ' + (desact ? 'disabled' : '') + ' data-ch="' + app.h((e) => app.setState({ [campo]: e.target.value })) + '">' + opciones.map((o) => '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>';
+}
+function chipH(tk, app) { return '<button class="chip" style="background:' + tk.bg + '" aria-label="' + esc(tk.n) + ': tocar para pasarla" data-c="' + app.h(tk.mover) + '"><span style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</span><small style="color:' + tk.fg + '">' + tk.min + '′</small></button>'; }
+function copiar(t) { try { navigator.clipboard.writeText(t); } catch (e) { /* nada */ } }
+const LOGO = '<svg aria-hidden="true" viewBox="0 0 336 392" height="34" fill="none" stroke="currentColor"><polygon points="168,12 324,102 324,290 168,380 12,290 12,102" stroke-width="16"></polygon><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M48 271 106 121h28l59 150h-26l-13-35H88l-13 35zm48-57h50l-25-66z"></path><path fill="currentColor" stroke="none" d="M218 121h65v16h-22v118h22v16h-65v-16h22V137h-22z"></path><path d="M172 104 204 150 160 186" stroke-width="7"></path><circle cx="172" cy="104" r="11" fill="#fff" stroke-width="7"></circle><circle cx="204" cy="150" r="11" fill="#fff" stroke-width="7"></circle><circle cx="160" cy="186" r="11" fill="#fff" stroke-width="7"></circle></svg>';
+const CORAZON = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#be185d"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"></path></svg>';
+
+// ---------- arranque ----------
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-c]'); if (el && !el.disabled) { const f = App.H[Number(el.dataset.c)]; if (f) { e.preventDefault(); f(e); } } });
+document.addEventListener('input', (e) => { const el = e.target.closest('[data-in]'); if (el) { const f = App.H[Number(el.dataset.in)]; if (f) f(e); } });
+document.addEventListener('change', (e) => { const el = e.target.closest('[data-ch]'); if (el) { const f = App.H[Number(el.dataset.ch)]; if (f) f(e); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'login-codigo') App.entrar(); });
+
+function arrancar() {
+  App.U = App.uiInicial();
+  App.codigo = localStorage.getItem('casa.codigo') || '';
+  App.yo = localStorage.getItem('casa.yo') || '';
+  App.U.gPago = App.yo || 'S';
+  if (App.codigo) Sync.cargarLocal();
+  App.render();
+  if (App.codigo) { Sync.consultar(); if (Sync.pendientes.length) Sync.enviar(); }
+  setInterval(() => { if (App.codigo && document.visibilityState === 'visible') Sync.consultar(); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (App.codigo && document.visibilityState === 'visible') { if (App.U.fecha !== hoyReal() && App.U.pantalla === 'hoy') App.U.fecha = hoyReal(); Sync.consultar(); } });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+if (typeof module !== 'undefined') module.exports = { App, Sync, semilla, aAlmacen, deAlmacen, diferencias, aplicarOps };
+else arrancar();
