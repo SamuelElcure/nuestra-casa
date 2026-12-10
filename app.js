@@ -3,9 +3,10 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.5.0';
+const VERSION_APP = '1.6.0';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes'];
+const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
 const ptsDe = (min) => Math.max(1, Math.round(min / 5));
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
 const COL = { S: ['#edf2fb', '#2f5fb3'], P: ['#fcedf3', '#be185d'], J: ['#f1ecfb', '#6d28d9'] };
@@ -161,7 +162,7 @@ const App = {
     return { pantalla: 'hoy', vistaCal: 'semana', fecha: hoyReal(), mesDinero: hoyReal().slice(0, 7), exportado: false, historial: [], aviso: '', deshacible: false, resalte: '', consejo: Math.floor(Math.random() * 7), surgeTexto: '',
       verForm: false, fNombre: '', fSeccion: 'dia', fCada: '7', fMin: '15', fQuien: 'auto', verEspacio: false, eCuando: 'una', eDesde: '18:00', eHasta: '19:00', eNota: '',
       notaTexto: '', notaPapel: 0, notaLetra: 0, notaEnviada: false, detalleDinero: false, gConcepto: '', gImporte: '', gCat: 'sup', gPago: 'S', gTicket: '', gTicketCargando: false,
-      verFijo: false, xConcepto: '', xImporte: '', xPago: 'J', notaAbierta: '', tutorial: -1, ed: null };
+      verFijo: false, xConcepto: '', xImporte: '', xPago: 'J', notaAbierta: '', tutorial: -1, ed: null, treguaEd: null };
   },
   full() { return Object.assign({}, this.U, deAlmacen(Sync.almacen || aAlmacen(semilla())), { yo: this.yo }); },
   setState(o) {
@@ -320,11 +321,12 @@ const App = {
       return { p: p, nombre: NOM[p], color: COL[p][1], colorSuave: COL[p][0], otro: NOM[o], total: hm(this.carga(l, p)), vacio: !l.length,
         tregua: !!(st.treguas || {})[p + '|' + st.fecha],
         cambiarTregua: () => {
-          const tr = Object.assign({}, st.treguas || {}), k = p + '|' + st.fecha, activar = !tr[k];
-          if (activar) tr[k] = true; else delete tr[k];
-          const cambios = { treguas: tr };
-          if (activar && p === this.yo) cambios.notas = st.notas.concat([{ id: nid(), de: p, para: o, texto: 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.', papel: 1, letra: 0, tipo: 'tregua', fecha: new Date().toISOString(), leida: false }] );
-          this.guardar(cambios, activar ? NOM[p] + ' en tregua hoy: sus tareas quedan para cuando pueda.' + (p === this.yo ? ' Le ha llegado una nota a ' + NOM[o] + '.' : '') : 'Tregua quitada: las tareas de hoy vuelven a ser de hoy.');
+          const tr = Object.assign({}, st.treguas || {}), k = p + '|' + st.fecha;
+          if (tr[k]) { delete tr[k]; return this.guardar({ treguas: tr }, 'Tregua quitada: las tareas de hoy vuelven a ser de hoy.'); }
+          if (p !== this.yo) { tr[k] = true; return this.guardar({ treguas: tr }, NOM[p] + ' en tregua hoy: sus tareas quedan para cuando pueda.'); }
+          const aj = st.ajustes || {};
+          this.U.treguaEd = { texto: (aj.treguaTexto && aj.treguaTexto[p]) || TREGUA_TEXTO, recordar: true };
+          this.render();
         },
         pendTregua: [1, 2, 3, 4, 5, 6, 7].map((i) => this.mas(st.fecha, -i)).filter((d) => (st.treguas || {})[p + '|' + d]).reduce((acc, d) => acc.concat(this.del(st, d).filter((x) => x.quien === p && !this.hechaYa(st, x)).map((x) => {
           const pt = ptsDe(x.min);
@@ -436,7 +438,8 @@ const App = {
     const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', v.t.bg);
     const P = v.st.pantalla;
     const cuerpo = P === 'hoy' ? this.vHoy(v) : P === 'cal' ? this.vCal(v) : P === 'cuidado' ? this.vCuidado(v) : P === 'dinero' ? this.vDinero(v) : P === 'nosotros' ? this.vNosotros(v) : this.vAjustes(v);
-    raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>' + (this.U.tutorial >= 0 ? this.vTutorial() : '') + (this.U.ed ? this.vEditor() : '');
+    raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>' + (this.U.tutorial >= 0 ? this.vTutorial() : '') + (this.U.ed ? this.vEditor() : '') + (this.U.treguaEd ? this.vTreguaEd() : '');
+    if (this.U.tutorial >= 0) { const t = this.U.tutorial; requestAnimationFrame(() => { this.colocarTutorial(this._tutoUltimo !== t); this._tutoUltimo = t; setTimeout(() => this.colocarTutorial(false), 350); }); }
   },
   vLogin() {
     const elegido = this.U.loginYo || '';
@@ -492,31 +495,87 @@ const App = {
   },
   salir() { ['casa.codigo', 'casa.t', 'casa.cal', 'casa.yo', 'casa.almacen'].forEach((k) => localStorage.removeItem(k)); this.token = ''; this.cal = ''; this.yo = ''; Sync.almacen = null; Sync.v = 0; Sync.pendientes = []; this.render(); },
   pasosTutorial() {
-    const o = NOM[this.yo === 'S' ? 'P' : 'S'];
+    const o = NOM[this.yo === 'S' ? 'P' : 'S'], yo = this.yo;
+    const q = (sel) => document.querySelector(sel);
+    const qt = (sel, txt) => Array.from(document.querySelectorAll(sel)).find((e) => e.textContent.indexOf(txt) >= 0);
+    const tarjeta = (txt) => { const h = qt('.card h2', txt); return h ? h.closest('.card') : null; };
+    const miCol = () => { const c = Array.from(document.querySelectorAll('.persona')).find((e) => e.textContent === NOM[yo]); return c ? c.closest('.card') : null; };
+    const enMiCol = (sel) => { const c = miCol(); return c ? c.querySelector(sel) : null; };
+    const enMiColTxt = (sel, txt) => { const c = miCol(); return c ? Array.from(c.querySelectorAll(sel)).find((e) => e.textContent.indexOf(txt) >= 0) : null; };
     return [
-      ['hoy', 'Bienvenido a Nuestra casa', 'Aquí se reparten las tareas de casa entre los dos, de forma equilibrada y sin reproches. Te enseño cada parte en un minuto. Puedes saltarlo y verlo luego desde Ajustes.'],
-      ['hoy', 'Ayuda en cada botón', 'Si dudas de qué hace algo, pasa el ratón por encima (en el móvil, mantenlo pulsado un momento) y verás la explicación abajo.'],
-      ['hoy', 'Hoy: lo que toca a cada uno', 'Verás dos columnas: la tuya y la de ' + o + '. Toca el círculo de una tarea cuando esté hecha. Si te equivocas, vuelve a tocarlo.'],
-      ['hoy', 'Cómo lo haces hoy', 'Cada día eliges: «Del tirón» (todo seguido, te dice a qué hora acabas), «A ratitos» (las tareas se parten en pasos pequeños) o «Poco tiempo» (te marca lo esencial y deja pasar lo demás a mañana o pedir una mano).'],
-      ['hoy', 'Pasar, mejor mañana y deshacer', '«Pasar a ' + o + '» le da esa tarea si hoy le viene mejor. «Mejor mañana» la mueve al día siguiente. Cualquier cambio se puede deshacer con «↶ Deshacer», arriba.'],
-      ['hoy', 'Tregua', '¿Un día de mucho trabajo? Pulsa «🕊 Tregua» en tu columna. Tus tareas de ese día no pasan al otro ni se pierden: te esperan los días siguientes en «Pendiente de la tregua» hasta que las hagas. Al otro le llega una nota.'],
-      ['hoy', 'Tu tiempo propio', 'Con «+ Reservar mi tiempo» apartas un rato solo para ti: un día o cada semana. Sale en verde en el calendario y el reparto no lo toca.'],
-      ['hoy', 'Lo que surge y las tareas nuevas', 'En «¿Ha surgido algo?» apuntas lo imprevisto y va para quien lleve menos esa semana. Con «+ Añadir tarea» creas una tarea de un día, de cada semana, de cada cierto tiempo o invisible.'],
-      ['cal', 'Calendario', 'Ves la semana o el mes. Toca una tarea para pasarla al otro y toca un día para abrirlo. «Repartir al azar» hace un reparto nuevo y equilibrado. «Llevar a mi calendario» lo pone en el Calendario del iPhone o en Google Calendar.'],
-      ['cuidado', 'Casa: invisibles y cada cierto tiempo', 'Lo que no va por días: la arena de la gata, el coche, la terraza, el cuarto de lavado… Cuando lo hagas, toca «Hecho hoy» y el contador vuelve a cero. Así se sabe cuándo toca otra vez.'],
-      ['dinero', 'Dinero de casa', 'Apunta cada gasto de casa con su importe y, si quieres, una foto del ticket. Todo se suma solo. Abajo pones los gastos fijos (alquiler, luz…) y, si quieren, un presupuesto del mes. «Entre los dos» dice cómo van, sin señalar a nadie.'],
-      ['nosotros', 'Puntos en familia', 'Cada tarea hecha suma puntos a un bote común de los dos: 1 punto por cada 5 minutos, también a ratitos. Cuando junten bastantes, los canjean por un plan juntos. Los premios los eligen ustedes.'],
-      ['nosotros', 'Nosotros', 'Escribe una nota con letra a mano para ' + o + '. Le aparece en su app al abrirla. Aquí también están los consejos de corresponsabilidad y el tiempo propio de la semana.'],
-      ['ajustes', 'Ajustes y fotos', 'La casa cambia de colores según la estación. Aquí pueden subir una foto suya para cada estación, activar que las notas lleguen también al correo y volver a ver este tutorial.'],
-      ['hoy', 'Listo', 'Un consejo para empezar: revisen el reparto juntos al acabar la primera semana. Lo que no funcione, se cambia.']
+      ['hoy', null, 'Bienvenido a Nuestra casa', 'Te enseño la app entera, parte por parte. Este bocadillo irá señalando cada cosa. Puedes saltarlo y verlo luego desde Ajustes.'],
+      ['hoy', () => q('.nav'), 'Las secciones', 'Desde aquí vas a Hoy, Calendario, Casa, Dinero, Nosotros y Ajustes.'],
+      ['hoy', () => q('.hero'), 'Tu día', 'Un saludo con lo que tienes hoy. La foto cambia con la estación, y pueden poner las suyas.'],
+      ['hoy', () => q('.centro'), 'Cómo va la semana', 'Las horas de tareas de cada uno, invisibles incluidas, y el tiempo propio. La idea es ir a la par, no llevar cuentas.'],
+      ['hoy', () => q('.bote-mini'), 'Puntos en familia', 'El bote común de los dos. Cada tarea hecha suma puntos que luego cambian por un plan juntos.'],
+      ['hoy', () => qt('.b2', 'Reservar mi tiempo'), 'Tu tiempo propio', 'Aparta un rato solo para ti, un día o cada semana. El reparto lo respeta.'],
+      ['hoy', () => q('.franja'), 'El tiempo de cada uno hoy', 'Aquí se ve quién ha reservado su rato hoy.'],
+      ['hoy', () => q('.cab2'), 'Cambiar de día', 'Con las flechas ves ayer o mañana. «Hoy» te devuelve al día de hoy.'],
+      ['hoy', () => miCol(), 'Tu columna', 'Lo que te toca hoy. Al lado está la de ' + o + '. Las tareas «juntos» salen en las dos.'],
+      ['hoy', () => enMiCol('.seg'), 'Cómo lo haces hoy', '«Del tirón»: todo seguido. «A ratitos»: en pasos pequeños. «Poco tiempo»: lo esencial y lo demás a mañana. Lo eliges cada día.'],
+      ['hoy', () => enMiCol('.b2.tregua'), 'Tregua', '¿Un día de mucho trabajo? Pulsa aquí: tus tareas no pasan a ' + o + ' y te esperan los días siguientes. Puedes escribirle tu propio mensaje.'],
+      ['hoy', () => enMiCol('.check') || enMiCol('.paso'), 'Marcar como hecha', 'Toca el círculo cuando acabes (o cada paso, si vas a ratitos). Suma puntos al bote. Si te equivocas, vuelve a tocar.'],
+      ['hoy', () => enMiColTxt('.b3', 'Pasar a'), 'Pasar al otro', 'Si hoy le viene mejor a ' + o + ', se la pasas solo por hoy.'],
+      ['hoy', () => enMiColTxt('.b3', 'Mejor mañana'), 'Mejor mañana', 'Mueve la tarea al día siguiente.'],
+      ['hoy', () => enMiColTxt('.b3', 'Editar'), 'Editar una tarea', 'Cambia el nombre, el tiempo, el día, cada cuánto o quién la hace. También puedes quitarla.'],
+      ['hoy', () => tarjeta('Toca pronto'), 'Toca pronto', 'Lo de cada cierto tiempo que ya toca: la arena, el coche, la terraza…'],
+      ['hoy', () => q('.form.sep'), '¿Ha surgido algo?', 'Apunta un imprevisto y va para quien lleve menos esa semana.'],
+      ['hoy', () => qt('.card .eti', 'CONSEJO') && qt('.card .eti', 'CONSEJO').closest('.card'), 'Consejo del día', 'Ideas de corresponsabilidad sacadas de guías y del método Fair Play.'],
+      ['hoy', () => qt('.cab .b2', 'Deshacer'), 'Deshacer', 'Cualquier cambio se puede deshacer, uno tras otro.'],
+      ['hoy', () => qt('.cab .b1', 'Añadir tarea'), 'Añadir una tarea', 'Para un día, cada semana, cada cierto tiempo o como tarea invisible.'],
+      ['cal', () => q('.main .seg'), 'Semana o mes', 'Cambia la vista del calendario. Toca un día para abrirlo en Hoy.'],
+      ['cal', () => qt('.b2', 'Repartir al azar'), 'Repartir al azar', 'Hace un reparto nuevo y equilibrado de las tareas semanales, contando la gata y las invisibles.'],
+      ['cal', () => qt('.b1', 'Llevar a mi calendario'), 'Al calendario del móvil', 'Suscribe el Calendario del iPhone, del Mac o Google Calendar al de la casa.'],
+      ['cal', () => q('.dia.hoy') || q('.dia'), 'Cada día', 'Lo de cada uno ese día. Toca una tarea para pasarla al otro.'],
+      ['cuidado', () => tarjeta('Tareas invisibles'), 'Tareas invisibles', 'Lo que no se ve pero cansa: pensar el menú, recordar citas, la gata. Cuentan igual en el reparto.'],
+      ['cuidado', () => q('.peri'), 'El contador', 'Cuánto hace que se hizo y cuándo toca. Al tocar «Hecho hoy», vuelve a cero y suma puntos.'],
+      ['cuidado', () => tarjeta('Cada cierto tiempo'), 'Cada cierto tiempo', 'El coche, la terraza, el cuarto de lavado… Con «+ Añadir» pones lo que quieran, como limpiar los cuadros.'],
+      ['dinero', () => q('.g4'), 'El dinero del mes', 'Se suma solo: fijos más compras. «Entre los dos» dice cómo van, sin señalar a nadie.'],
+      ['dinero', () => tarjeta('Apuntar un gasto'), 'Apuntar un gasto', 'Concepto, importe, tipo y quién pagó. Puedes añadir la foto del ticket: se guarda en Drive.'],
+      ['dinero', () => tarjeta('Presupuesto'), 'Presupuesto', 'Opcional: un tope al mes para compras y casa, con lo que llevan por tipo de gasto.'],
+      ['dinero', () => tarjeta('Gastos fijos'), 'Gastos fijos', 'Alquiler, luz, agua… se suman cada mes. Pueden ir a medias o a nombre de uno.'],
+      ['dinero', () => tarjeta('kakebo'), 'Cierre de mes', 'Tres preguntas para pensar juntos a fin de mes, sin reproches.'],
+      ['nosotros', () => q('.bote'), 'El bote de los dos', 'Los puntos que han juntado y los premios. Al canjear uno, al otro le llega una nota.'],
+      ['nosotros', () => tarjeta('Una nota para'), 'Una nota para ' + o, 'Escríbela con letra a mano y elige el papel. Le aparece en su app al abrirla.'],
+      ['nosotros', () => tarjeta('Notas que te han dejado'), 'Tus notas', 'Aquí guardas las que te deja ' + o + '. Las nuevas también avisan en Hoy.'],
+      ['nosotros', () => tarjeta('Cómo nos organizamos'), 'Consejos', 'Los consejos de corresponsabilidad, con sus fuentes.'],
+      ['ajustes', () => tarjeta('Estación y fotos'), 'Estación y fotos', 'Los colores cambian solos con la fecha. Aquí suben una foto suya para cada estación.'],
+      ['ajustes', () => tarjeta('Festivos'), 'Festivos', 'Los de Canarias, Tenerife y La Laguna. Pueden añadir los suyos.'],
+      ['ajustes', () => tarjeta('Avisos por correo'), 'Avisos por correo', 'Si quieres, las notas también te llegan al correo.'],
+      ['ajustes', () => tarjeta('Mi contraseña'), 'Tu contraseña', 'Cada uno tiene la suya y la puede cambiar aquí.'],
+      ['ajustes', () => tarjeta('Tutorial'), 'Volver a ver esto', 'Este recorrido se puede repetir cuando quieras.'],
+      ['hoy', () => q('.nav'), 'Ayuda en cada botón', 'Si dudas de qué hace algo, pasa el ratón por encima (en el móvil, mantenlo pulsado) y verás la explicación abajo.'],
+      ['hoy', null, 'Listo', 'Un consejo para empezar: revisen el reparto juntos al acabar la primera semana. Lo que no funcione, se cambia.']
     ];
   },
   vTutorial() {
-    const pasos = this.pasosTutorial(), i = this.U.tutorial, p = pasos[i], ultimo = i === pasos.length - 1;
-    const ir = (n) => () => { if (n >= pasos.length || n < 0) return this.cerrarTutorial(); this.U.tutorial = n; this.U.pantalla = pasos[n][0]; this.U.verForm = false; this.U.verEspacio = false; window.scrollTo(0, 0); this.render(); };
-    return '<div class="tuto-velo"></div><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="tuto-t"><div class="entre"><small class="eti">PASO ' + (i + 1) + ' DE ' + pasos.length + '</small>' + (ultimo ? '' : '<button class="b3 gris" data-c="' + this.h(() => this.cerrarTutorial()) + '">Saltar</button>') + '</div>'
-      + '<div class="tuto-barra"><div style="width:' + Math.round((i + 1) / pasos.length * 100) + '%"></div></div><h2 id="tuto-t">' + p[1] + '</h2><p>' + p[2] + '</p>'
-      + '<div class="fila">' + (i > 0 ? '<button class="b2" data-c="' + this.h(ir(i - 1)) + '">‹ Atrás</button>' : '') + '<button class="b1" style="flex:1" data-c="' + this.h(ir(i + 1)) + '">' + (ultimo ? 'Empezar' : i === 0 ? 'Enséñamelo' : 'Siguiente ›') + '</button></div></div>';
+    const pasos = this.pasosTutorial(), i = Math.min(this.U.tutorial, pasos.length - 1), p = pasos[i], ultimo = i === pasos.length - 1;
+    const ir = (n) => () => { if (n >= pasos.length || n < 0) return this.cerrarTutorial(); this.U.tutorial = n; this.U.pantalla = pasos[n][0]; this.U.verForm = false; this.U.verEspacio = false; this.U.ed = null; this.U.treguaEd = null; this.render(); };
+    return '<div class="tuto-bloq"></div><div class="tuto-spot" id="tuto-spot"></div><div class="tuto guia" id="tuto-bocadillo" role="dialog" aria-modal="true" aria-labelledby="tuto-t"><i class="tuto-flecha" id="tuto-flecha"></i><div class="entre"><small class="eti">' + (i + 1) + ' DE ' + pasos.length + '</small>' + (ultimo ? '' : '<button class="b3 gris" data-c="' + this.h(() => this.cerrarTutorial()) + '">Saltar</button>') + '</div>'
+      + '<div class="tuto-barra"><div style="width:' + Math.round((i + 1) / pasos.length * 100) + '%"></div></div><h2 id="tuto-t">' + p[2] + '</h2><p>' + p[3] + '</p>'
+      + '<div class="fila nw">' + (i > 0 ? '<button class="b2" data-c="' + this.h(ir(i - 1)) + '">‹ Atrás</button>' : '') + '<button class="b1" style="flex:1" data-c="' + this.h(ir(i + 1)) + '">' + (ultimo ? 'Empezar' : i === 0 ? 'Enséñamelo' : 'Siguiente ›') + '</button></div></div>';
+  },
+  colocarTutorial(desplazar) {
+    if (this.U.tutorial < 0) return;
+    const pasos = this.pasosTutorial(), p = pasos[Math.min(this.U.tutorial, pasos.length - 1)];
+    const spot = document.getElementById('tuto-spot'), b = document.getElementById('tuto-bocadillo'), fl = document.getElementById('tuto-flecha');
+    if (!spot || !b) return;
+    let el = null; try { el = p[1] ? p[1]() : null; } catch (e) { el = null; }
+    const W = window.innerWidth, H = window.innerHeight, m = 12, ancho = Math.min(380, W - 2 * m);
+    b.style.width = ancho + 'px';
+    if (!el) { spot.style.cssText = 'left:50%;top:50%;width:0;height:0'; b.style.left = ((W - ancho) / 2) + 'px'; b.style.top = Math.max(m, (H - b.offsetHeight) / 2) + 'px'; fl.style.display = 'none'; return; }
+    if (desplazar) { const r0 = el.getBoundingClientRect(); if (r0.top < 70 || r0.bottom > H - 220) el.scrollIntoView({ block: r0.height > H * 0.5 ? 'start' : 'center' }); }
+    const r = el.getBoundingClientRect(), pad = 6;
+    const top = Math.max(4, r.top - pad), alto = Math.min(r.height + 2 * pad, H - top - 4);
+    spot.style.cssText = 'left:' + (r.left - pad) + 'px;top:' + top + 'px;width:' + (r.width + 2 * pad) + 'px;height:' + alto + 'px';
+    const bh = b.offsetHeight, abajo = H - (top + alto), arriba = top;
+    let by, flechaArriba;
+    if (abajo >= bh + 20) { by = top + alto + 14; flechaArriba = true; } else if (arriba >= bh + 20) { by = top - bh - 14; flechaArriba = false; } else { by = Math.max(m, H - bh - m); flechaArriba = null; }
+    const cx = r.left + r.width / 2, bx = Math.min(Math.max(m, cx - ancho / 2), W - ancho - m);
+    b.style.left = bx + 'px'; b.style.top = by + 'px';
+    if (flechaArriba === null) { fl.style.display = 'none'; return; }
+    fl.style.display = 'block'; fl.style.left = Math.min(Math.max(16, cx - bx - 8), ancho - 32) + 'px';
+    fl.className = 'tuto-flecha ' + (flechaArriba ? 'arriba' : 'abajo');
   },
   cerrarTutorial() { localStorage.setItem('casa.tutorial.' + this.yo, '1'); this.U.tutorial = -1; this.U.pantalla = 'hoy'; window.scrollTo(0, 0); this.render(); },
   vNav(v) {
@@ -691,6 +750,24 @@ const App = {
     if (v.notaAbierta) { const n = v.notaAbierta; s += '<div class="velo" data-c="' + this.h(() => this.setState({ notaAbierta: '' })) + '"><div class="papel grande" style="background:' + v.PAP[n.papel || 0][1] + '"><span style="font-family:' + v.LET[n.letra || 0] + '">' + esc(n.texto) + '</span><span style="font-family:' + v.LET[n.letra || 0] + ';font-size:21px;color:#4a5468">' + NOM[n.de] + ' · para ' + NOM[n.para] + '</span></div><span>Toca para cerrar</span></div>'; }
     return s;
   },
+  activarTregua(avisar) {
+    const st = this.full(), p = this.yo, o = p === 'S' ? 'P' : 'S', ed = this.U.treguaEd, texto = (ed.texto || '').trim() || TREGUA_TEXTO;
+    const tr = Object.assign({}, st.treguas || {}); tr[p + '|' + st.fecha] = true;
+    const cambios = { treguas: tr };
+    if (ed.recordar) { const aj = clon(st.ajustes || {}); aj.treguaTexto = Object.assign({}, aj.treguaTexto || {}); aj.treguaTexto[p] = texto; cambios.ajustes = aj; }
+    if (avisar) cambios.notas = st.notas.concat([{ id: nid(), de: p, para: o, texto: texto, papel: st.notaPapel, letra: st.notaLetra, tipo: 'tregua', fecha: new Date().toISOString(), leida: false }]);
+    this.U.treguaEd = null;
+    this.guardar(cambios, NOM[p] + ' en tregua hoy: tus tareas quedan para cuando puedas.' + (avisar ? ' Le ha llegado tu nota a ' + NOM[o] + '.' : ''));
+  },
+  vTreguaEd() {
+    const ed = this.U.treguaEd, o = NOM[this.yo === 'S' ? 'P' : 'S'], cerrar = () => { this.U.treguaEd = null; this.render(); };
+    return '<div class="tuto-velo" data-c="' + this.h(cerrar) + '"></div><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="tr-t"><div class="entre"><h2 id="tr-t">🕊 Tregua hoy</h2><button class="b3 gris" data-c="' + this.h(cerrar) + '">Cerrar</button></div>'
+      + '<p class="sub">Tus tareas de hoy no pasan a ' + o + ': te esperarán los próximos días. Si quieres, le dejas una nota. Escríbela a tu manera.</p>'
+      + '<label class="lab">Tu mensaje para ' + o + '<textarea class="inp area" maxlength="300" data-in="' + this.h((e) => { this.U.treguaEd.texto = e.target.value; }) + '">' + esc(ed.texto) + '</textarea></label>'
+      + '<label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (ed.recordar ? 'checked' : '') + ' data-ch="' + this.h(() => { this.U.treguaEd.recordar = !this.U.treguaEd.recordar; }) + '"> Guardarlo como mi mensaje de tregua</label>'
+      + '<button class="b1" data-c="' + this.h(() => this.activarTregua(true)) + '">Activar tregua y avisar a ' + o + '</button>'
+      + '<button class="b2" data-c="' + this.h(() => this.activarTregua(false)) + '">Activar sin avisar</button></div>';
+  },
   abrirEditor(x) {
     const st = this.full(), t = x.src === 'tpl' ? st.tpl.find((z) => z.id === x.id) : st.extras.find((z) => z.id === x.id);
     if (!t) return;
@@ -794,6 +871,7 @@ const AYUDA = [
   [/^paso:/, 'Un paso de la tarea. Cada paso suma puntos aunque no acabes la tarea entera.'],
   [/^Pasar a /, 'Le pasa esta tarea al otro solo por hoy. Se puede deshacer.'],
   [/^🕊/, 'Tregua: para el día que el trabajo te desborda. Harás tus tareas, pero quizá otro día. No pasan al otro: te esperan en «Pendiente de la tregua».'],
+  [/^Activar tregua|^Activar sin avisar/, 'Activa la tregua de hoy. Con aviso, a la otra persona le llega tu mensaje.'],
   [/^Mejor mañana/, 'Mueve esta tarea al día siguiente.'],
   [/^\+ Reservar mi tiempo/, 'Aparta un rato solo para ti. El reparto no lo toca y sale en verde en el calendario.'],
   [/^¿Tengo 10 minutos/, 'Te propone el siguiente paso pequeño que puedes hacer ahora.'],
@@ -848,6 +926,8 @@ document.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch')
 ['pointerup', 'pointercancel', 'pointermove'].forEach((ev) => document.addEventListener(ev, (e) => { if (ev === 'pointermove' && Math.abs(e.movementX) + Math.abs(e.movementY) < 6) return; clearTimeout(pulsTimer); }));
 document.addEventListener('contextmenu', (e) => { if (pulsacionLarga) e.preventDefault(); });
 
+window.addEventListener('resize', () => App.colocarTutorial(false));
+window.addEventListener('scroll', () => App.colocarTutorial(false), { passive: true });
 // ---------- arranque ----------
 document.addEventListener('click', (e) => { if (pulsacionLarga) { pulsacionLarga = false; e.preventDefault(); e.stopPropagation(); return; } const el = e.target.closest('[data-c]'); if (el && !el.disabled) { const f = App.H[Number(el.dataset.c)]; if (f) { e.preventDefault(); f(e); } } });
 document.addEventListener('input', (e) => { const el = e.target.closest('[data-in]'); if (el) { const f = App.H[Number(el.dataset.in)]; if (f) f(e); } });
