@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.7.0';
+const VERSION_APP = '1.7.1';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -365,7 +365,10 @@ const App = {
               marcar: () => { const pr = Object.assign({}, st.prog), arr = (pr[x.key] || []).slice(); for (let j = 0; j < ps.length; j++) arr[j] = !!arr[j]; arr[i] = !arr[i]; pr[x.key] = arr; const k2 = arr.filter(Boolean).length, pu = Object.assign({}, st.puntos), pk = 'p|' + x.key + '|' + i, pt = Math.max(1, Math.round(ptsDe(x.min) / ps.length)); if (arr[i]) pu[pk] = { f: st.fecha, q: x.quien, n: x.n + ' · ' + y, p: pt }; else delete pu[pk]; this.guardar({ prog: pr, puntos: pu }, k2 === ps.length ? '«' + x.n + '» terminada. Bien hecho.' : '«' + y + '» ' + (arr[i] ? 'hecho, +' + pt + ' puntos' : 'desmarcado') + ': llevas ' + k2 + ' de ' + ps.length + '.'); } })),
             progreso: ps ? (nh === ps.length ? 'Terminada' : nh ? 'Llevas ' + nh + ' de ' + ps.length + '. Cuenta igual.' : 'Sin empezar') : '', conPasos: !!ps,
             otro: x.quien === 'S' ? 'Patricia' : 'Samuel', mover: () => this.mover(st.fecha, x), esJ: x.quien === 'J',
-            esMia: x.quien === this.yo || x.quien === 'J', duenio: NOM[x.quien], tomar: () => this.tomar(st.fecha, x, false), hechoPorMi: () => this.tomar(st.fecha, x, true),
+            esMia: x.quien === this.yo || x.quien === 'J', duenio: NOM[x.quien],
+            juntosHoy: x.quien === 'J' && st.ov[x.key] === 'J',
+            juntos: () => { const ov = Object.assign({}, st.ov), o2 = this.yo === 'S' ? 'P' : 'S'; ov[x.key] = 'J'; this.guardar({ ov: ov, notas: st.notas.concat([{ id: nid(), de: this.yo, para: o2, texto: '¿Hacemos juntos «' + x.n + '» el ' + this.nombreDia(st.fecha) + '? Así se hace antes y en compañía ♥', papel: 0, letra: 0, tipo: 'juntos', fecha: new Date().toISOString(), leida: false }]) }, '«' + x.n + '» del ' + this.nombreDia(st.fecha) + ' pasa a ser de los dos. A ' + NOM[o2] + ' le llega un aviso.', '«' + x.n + '» del ' + this.nombreDia(st.fecha) + ': propone hacerla juntos.'); },
+            separar: () => { const ov = Object.assign({}, st.ov); delete ov[x.key]; this.guardar({ ov: ov }, '«' + x.n + '» vuelve a ser de quien la tenía.'); }, tomar: () => this.tomar(st.fecha, x, false), hechoPorMi: () => this.tomar(st.fecha, x, true),
             editar: () => this.abrirEditor(x),
             puedePosponer: x.n !== 'Cena' && x.n !== 'Loza', posponer: () => this.posponerVarias(st.fecha, [x], '«' + x.n + '» pasa al ' + this.nombreDia(this.mas(st.fecha, 1)) + '. Sin problema.') };
         })
@@ -658,7 +661,7 @@ const App = {
         + (tk.conPasos ? '' : tk.esMia ? '<button class="check" aria-label="Marcar ' + esc(tk.n) + ' como hecha" aria-pressed="' + tk.hecha + '" style="border-color:' + tk.fg + ';background:' + (tk.hecha ? tk.fg : '#fff') + '" data-c="' + this.h(tk.marcar) + '">' + (tk.hecha ? '✓' : '') + '</button>' : '<span class="check solo" aria-hidden="true" style="border-color:' + tk.fg + ';background:' + (tk.hecha ? tk.fg : 'transparent') + '">' + (tk.hecha ? '✓' : '') + '</span>')
         + '<span class="tnom"><b style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</b><small>' + esc(tk.sub) + '</small></span><b style="color:' + tk.fg + '">' + tk.min + '′</b></div>'
         + (tk.conPasos ? '<div class="fila">' + tk.pasos.map((p) => '<button class="paso" ' + (tk.esMia ? '' : 'disabled ') + 'aria-pressed="' + p.hecho + '" style="' + (p.hecho ? 'background:' + tk.fg + ';border-color:' + tk.fg + ';color:#fff' : '') + '" data-c="' + this.h(p.marcar) + '">' + p.n + '</button>').join('') + '</div><small class="fuerte">' + tk.progreso + '</small>' : '')
-        + (tk.esMia ? '<div class="fila">' + (tk.esJ ? '' : '<button class="b3" data-c="' + this.h(tk.mover) + '">Pasar a ' + tk.otro + ' ⇄</button>') + (tk.puedePosponer ? '<button class="b3" data-c="' + this.h(tk.posponer) + '">Mejor mañana →</button>' : '') + '<button class="b3" data-c="' + this.h(tk.editar) + '">✎ Editar</button></div>'
+        + (tk.esMia ? '<div class="fila">' + (tk.esJ ? (tk.juntosHoy ? '<button class="b3" data-c="' + this.h(tk.separar) + '">Ya no juntos</button>' : '') : '<button class="b3" data-c="' + this.h(tk.mover) + '">Pasar a ' + tk.otro + ' ⇄</button><button class="b3" data-c="' + this.h(tk.juntos) + '">Hacerla juntos</button>') + (tk.puedePosponer ? '<button class="b3" data-c="' + this.h(tk.posponer) + '">Mejor mañana →</button>' : '') + '<button class="b3" data-c="' + this.h(tk.editar) + '">✎ Editar</button></div>'
           : tk.hecha ? '' : '<div class="fila"><button class="b3" data-c="' + this.h(tk.tomar) + '">Lo hago yo</button><button class="b3" data-c="' + this.h(tk.hechoPorMi) + '">Ya lo he hecho yo ♥</button></div>') + '</div>').join('');
       if (c.vacio) x += '<span class="sub">Hoy no tiene nada. A descansar.</span>';
       if (c.pendTregua.length && c.esYo) x += '<small class="eti">PENDIENTE DE LA TREGUA</small>' + c.pendTregua.map((tk) => '<div class="tarea" style="background:' + tk.bg + ';border:2px dashed ' + tk.fg + '55"><div class="fila nw"><button class="check" aria-label="Marcar ' + esc(tk.n) + ' como hecha" aria-pressed="false" style="border-color:' + tk.fg + ';background:#fff" data-c="' + this.h(tk.marcar) + '"></button><span class="tnom"><b>' + esc(tk.n) + '</b><small>Del ' + tk.dia + ' · cuando puedas</small></span><b style="color:' + tk.fg + '">' + tk.min + '′</b></div></div>').join('');
@@ -909,6 +912,8 @@ const AYUDA = [
   [/^Lo hago yo/, 'Te encargas tú de esta tarea del otro ese día. Le llega un aviso.'],
   [/^Ya lo he hecho yo/, 'La has hecho tú: pasa a tu nombre, suma tus puntos y al otro le llega un «gracias».'],
   [/^Marcar como visto/, 'Quita el aviso de cambios nuevos.'],
+  [/^Hacerla juntos/, 'La hacen los dos ese día: sale en las dos columnas y al otro le llega un aviso.'],
+  [/^Ya no juntos/, 'Vuelve a ser solo de quien la tenía.'],
   [/^Mejor mañana/, 'Mueve esta tarea al día siguiente.'],
   [/^\+ Reservar mi tiempo/, 'Aparta un rato solo para ti. El reparto no lo toca y sale en verde en el calendario.'],
   [/^¿Tengo 10 minutos/, 'Te propone el siguiente paso pequeño que puedes hacer ahora.'],
