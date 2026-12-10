@@ -93,7 +93,7 @@ function verificar_(quien, t) {
 
 function cambiarClave_(quien, nueva) {
   nueva = String(nueva || '').trim();
-  if (nueva.length < 6) throw new Error('La contraseña tiene que tener al menos 6 caracteres.');
+  if (nueva.length < 8) throw new Error('La contraseña tiene que tener al menos 8 caracteres.');
   if (nueva === CODIGO_CASA) throw new Error('Elige una contraseña distinta del código de la casa.');
   const sal = Utilities.getUuid();
   props_().setProperty('CLAVE_' + quien, sal + ':' + resumen_(sal, nueva));

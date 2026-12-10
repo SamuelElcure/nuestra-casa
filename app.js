@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.2.0';
+const VERSION_APP = '1.2.1';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas'];
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
@@ -441,14 +441,14 @@ const App = {
       + this.camposClave() + '</div></div>';
   },
   camposClave() {
-    return '<label class="lab">Nueva contraseña<small class="sub" style="font-weight:400">Al menos 6 caracteres.</small><input class="inp" type="password" autocomplete="new-password" value="' + esc(this.U.clave1 || '') + '" data-in="' + this.h((e) => { this.U.clave1 = e.target.value; }) + '"></label>'
+    return '<label class="lab">Nueva contraseña<small class="sub" style="font-weight:400">Al menos 8 caracteres. Mejor una frase corta que solo sepas tú.</small><input class="inp" type="password" autocomplete="new-password" value="' + esc(this.U.clave1 || '') + '" data-in="' + this.h((e) => { this.U.clave1 = e.target.value; }) + '"></label>'
       + '<label class="lab">Repítela<input class="inp" type="password" autocomplete="new-password" value="' + esc(this.U.clave2 || '') + '" data-in="' + this.h((e) => { this.U.clave2 = e.target.value; }) + '"></label>'
       + '<button class="b1" data-c="' + this.h(() => this.guardarClave()) + '">Guardar mi contraseña</button>'
       + (this.U.claveError ? '<p class="' + (this.U.claveError === 'Guardando…' ? 'sub' : 'error') + '">' + esc(this.U.claveError) + '</p>' : '');
   },
   async guardarClave() {
     const a = (this.U.clave1 || '').trim(), b = (this.U.clave2 || '').trim();
-    if (a.length < 6) { this.U.claveError = 'La contraseña tiene que tener al menos 6 caracteres.'; return this.render(); }
+    if (a.length < 8) { this.U.claveError = 'La contraseña tiene que tener al menos 8 caracteres.'; return this.render(); }
     if (a !== b) { this.U.claveError = 'Las dos contraseñas no coinciden.'; return this.render(); }
     this.U.claveError = 'Guardando…'; this.render();
     let j;
