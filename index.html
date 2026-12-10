@@ -14,10 +14,17 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Nuestra casa">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Caveat:wght@500;700&family=Kalam:wght@400;700&display=swap">
+<link rel="preload" href="fuentes/nunito-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/nunito-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face{font-family:Nunito;font-style:normal;font-weight:400;font-display:swap;src:url(fuentes/nunito-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:600;font-display:swap;src:url(fuentes/nunito-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/nunito-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-style:normal;font-weight:800;font-display:swap;src:url(fuentes/nunito-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:Caveat;font-style:normal;font-weight:500;font-display:swap;src:url(fuentes/caveat-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Caveat;font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/caveat-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Kalam;font-style:normal;font-weight:400;font-display:swap;src:url(fuentes/kalam-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Kalam;font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/kalam-latin-700-normal.woff2) format('woff2')}
 :root{--main:#34558a;--bg:#f2f4f9;--side:#e6ebf4;--soft:#e4eaf5;--ink:#1c2433;--mute:#4a5468}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Nunito,system-ui,sans-serif;-webkit-text-size-adjust:100%}
@@ -222,6 +229,6 @@ small{font-size:12px}
 <body>
 <div id="app"><div class="cargando">Abriendo la casa…</div></div>
 <noscript>Esta app necesita JavaScript.</noscript>
-<script src="app.js?v=1.10.0"></script>
+<script src="app.js?v=1.11.0"></script>
 </body>
 </html>

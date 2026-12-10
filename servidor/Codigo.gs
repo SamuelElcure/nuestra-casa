@@ -147,7 +147,19 @@ function archivo_() {
   return f;
 }
 
-function leer_() { return JSON.parse(archivo_().getBlob().getDataAsString() || '{"v":0,"estado":null}'); }
+// Los datos se leen de la memoria rápida de Google (CacheService) y, si no están, del archivo de Drive.
+function leer_() {
+  const c = CacheService.getScriptCache().get('DATOS');
+  if (c) { try { return JSON.parse(c); } catch (e) {} }
+  const txt = archivo_().getBlob().getDataAsString() || '{"v":0,"estado":null}';
+  if (txt.length < 95000) CacheService.getScriptCache().put('DATOS', txt, 21600);
+  return JSON.parse(txt);
+}
+function escribir_(d) {
+  const txt = JSON.stringify(d);
+  archivo_().setContent(txt);
+  if (txt.length < 95000) CacheService.getScriptCache().put('DATOS', txt, 21600); else CacheService.getScriptCache().remove('DATOS');
+}
 
 function estado_(v) {
   const actual = Number(props_().getProperty('VERSION') || 0);
@@ -172,7 +184,7 @@ function aplicar_(ops, quien) {
       if (op.v === null || op.v === undefined) delete o[k]; else o[k] = op.v;
     });
     d.v = Number(d.v || 0) + 1; d.estado = est;
-    archivo_().setContent(JSON.stringify(d));
+    escribir_(d);
     props_().setProperty('VERSION', String(d.v));
     nuevas.forEach(function (n) { try { avisarNota_(n, est); } catch (e) { console.warn(e); } });
     return { v: d.v, estado: est };

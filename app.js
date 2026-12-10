@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.10.0';
+const VERSION_APP = '1.11.0';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -104,7 +104,10 @@ const Sync = {
     return j;
   },
   fallo(e) { this.sinConexion = !e.servidor; this.errorServidor = e.servidor ? e.message : ''; if (e.servidor) App.comprobarVersion(); App.render(); },
-  guardarLocal() { try { localStorage.setItem('casa.almacen', JSON.stringify({ v: this.v, almacen: this.almacen, pendientes: this.pendientes })); } catch (e) { /* sin espacio */ } },
+  guardarLocal() {
+    const txt = JSON.stringify({ v: this.v, almacen: this.almacen, pendientes: this.pendientes });
+    try { localStorage.setItem('casa.almacen', txt); } catch (e) { limpiarFotosViejas(); try { localStorage.setItem('casa.almacen', txt); } catch (e2) { /* sin espacio */ } }
+  },
   cargarLocal() { try { const j = JSON.parse(localStorage.getItem('casa.almacen') || 'null'); if (j) { this.v = j.v; this.almacen = j.almacen; this.pendientes = j.pendientes || []; } } catch (e) { /* nada */ } },
   encolar(ops) { if (!ops.length) return; aplicarOps(this.almacen, ops); this.pendientes = this.pendientes.concat(ops); this.guardarLocal(); this.enviar(); },
   async enviar() {
@@ -137,13 +140,23 @@ const Sync = {
 // ---------- fotos: Drive vía servidor, con caché ----------
 const Fotos = {
   cache: {}, pedidas: {},
+  clave(id) { return new Request(location.origin + '/__foto/' + encodeURIComponent(id)); },
   url(id) {
     if (!id) return '';
     if (this.cache[id]) return this.cache[id];
-    try { const l = localStorage.getItem('casa.foto.' + id); if (l) { this.cache[id] = l; return l; } } catch (e) { /* nada */ }
-    if (!this.pedidas[id]) { this.pedidas[id] = true; Sync.llamar({ api: 'foto', quien: App.yo, t: App.token, id: id }).then((j) => { this.cache[id] = j.data; try { localStorage.setItem('casa.foto.' + id, j.data); } catch (e) { /* llena */ } App.render(); }).catch(() => { this.pedidas[id] = false; }); }
+    if (this.pedidas[id]) return '';
+    this.pedidas[id] = true;
+    (async () => {
+      let data = '';
+      try { if (window.caches) { const r = await (await caches.open('casa-fotos')).match(this.clave(id)); if (r) data = await r.text(); } } catch (e) { /* sin caché */ }
+      if (!data) {
+        try { const j = await Sync.llamar({ api: 'foto', quien: App.yo, t: App.token, id: id }); data = j.data; this.guardar(id, data); } catch (e) { this.pedidas[id] = false; return; }
+      }
+      this.cache[id] = data; App.render();
+    })();
     return '';
   },
+  guardar(id, data) { try { if (window.caches) caches.open('casa-fotos').then((c) => c.put(this.clave(id), new Response(data))); } catch (e) { /* nada */ } },
   comprimir(file, max) {
     return new Promise((ok, mal) => {
       const img = new Image(), u = URL.createObjectURL(file);
@@ -154,7 +167,7 @@ const Fotos = {
   async subir(file, nombre) {
     const data = await this.comprimir(file, 1400);
     const j = await Sync.llamar({ api: 'subir' }, { quien: App.yo, t: App.token, nombre: nombre, data: data });
-    this.cache[j.id] = data;
+    this.cache[j.id] = data; this.guardar(j.id, data);
     return j.id;
   }
 };
@@ -533,7 +546,7 @@ const App = {
     this.setState({ aviso: 'Actualizando…', deshacible: false });
     const v = await this.versionPublicada();
     if (v && v !== VERSION_APP) {
-      try { if ('serviceWorker' in navigator) { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map((r) => r.update())); } if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch (e) { /* sigue */ }
+      try { if ('serviceWorker' in navigator) { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map((r) => r.update())); } if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k !== 'casa-fotos').map((k) => caches.delete(k))); } } catch (e) { /* sigue */ }
       location.reload(); return;
     }
     if (Sync.pendientes.length) await Sync.enviar();
@@ -1087,7 +1100,10 @@ document.addEventListener('input', (e) => { const el = e.target.closest('[data-i
 document.addEventListener('change', (e) => { const el = e.target.closest('[data-ch]'); if (el) { const f = App.H[Number(el.dataset.ch)]; if (f) f(e); } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'login-codigo') App.entrar(); });
 
+function limpiarFotosViejas() { try { Object.keys(localStorage).filter((k) => k.indexOf('casa.foto.') === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* nada */ } }
+
 function arrancar() {
+  limpiarFotosViejas();
   App.U = App.uiInicial();
   if (localStorage.getItem('casa.codigo')) { localStorage.removeItem('casa.codigo'); localStorage.removeItem('casa.almacen'); }
   App.token = localStorage.getItem('casa.t') || '';
