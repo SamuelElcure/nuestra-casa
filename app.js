@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.8.0';
+const VERSION_APP = '1.8.1';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -855,7 +855,7 @@ const App = {
   },
   nuevaPropuesta(tipo, ref, n, de, a, cuando) {
     const yo = this.yo, otro = yo === 'S' ? 'P' : 'S', quienTxt = (q) => q === 'J' ? 'los dos juntos' : q === yo ? 'yo' : 'tú';
-    const texto = tipo === 'libre' ? n : 'Que «' + n + '» (' + cuando + ') ' + (a === 'J' ? 'la hagamos juntos' : a === yo ? 'la haga yo' + (de === 'J' ? ' solo' : ' en vez de ti') : 'la hagas tú' + (de === 'J' ? ' sola' : ' en vez de mí')) + ', todas las semanas.';
+    const texto = tipo === 'libre' ? n : 'Que «' + n + '» (' + cuando + ') ' + (a === 'J' ? 'la hagamos juntos' : a === yo ? 'la haga yo' + (de === 'J' ? (yo === 'P' ? ' sola' : ' solo') : ' en vez de ti') : 'la hagas tú' + (de === 'J' ? (otro === 'P' ? ' sola' : ' solo') : ' en vez de mí')) + ', todas las semanas.';
     return { id: nid(), de: yo, para: otro, tipo: tipo, ref: ref, a: a, texto: texto, fecha: new Date().toISOString(), estado: 'pendiente', avisado: false };
   },
   responderPropuesta(pr, acepta, retirar) {
