@@ -2,8 +2,8 @@
 // Nuestra casa · cuadrante de corresponsabilidad de Samuel y Patricia
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
-const API = 'URL_DEL_API';
-const VERSION_APP = '1.0.0';
+const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
+const VERSION_APP = '1.0.1';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas'];
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
