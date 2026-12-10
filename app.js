@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.0.2';
+const VERSION_APP = '1.0.3';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas'];
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
@@ -609,7 +609,7 @@ function sel(et, campo, val, opciones, app, desact) {
 }
 function chipH(tk, app) { return '<button class="chip" style="background:' + tk.bg + '" aria-label="' + esc(tk.n) + ': tocar para pasarla" data-c="' + app.h(tk.mover) + '"><span style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</span><small style="color:' + tk.fg + '">' + tk.min + '′</small></button>'; }
 function copiar(t) { try { navigator.clipboard.writeText(t); } catch (e) { /* nada */ } }
-const LOGO = '<svg aria-hidden="true" viewBox="0 0 336 392" height="34" fill="none" stroke="currentColor"><polygon points="168,12 324,102 324,290 168,380 12,290 12,102" stroke-width="16"></polygon><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M48 271 106 121h28l59 150h-26l-13-35H88l-13 35zm48-57h50l-25-66z"></path><path fill="currentColor" stroke="none" d="M218 121h65v16h-22v118h22v16h-65v-16h22V137h-22z"></path><path d="M172 104 204 150 160 186" stroke-width="7"></path><circle cx="172" cy="104" r="11" fill="#fff" stroke-width="7"></circle><circle cx="204" cy="150" r="11" fill="#fff" stroke-width="7"></circle><circle cx="160" cy="186" r="11" fill="#fff" stroke-width="7"></circle></svg>';
+const LOGO = '<svg aria-hidden="true" viewBox="0 0 336 392" height="34" fill="none" stroke="currentColor"><polygon points="168,12 324,102 324,290 168,380 12,290 12,102" stroke-width="16"></polygon><text x="88" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">P</text><text x="248" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">S</text><path transform="translate(168 200) scale(2.6) translate(-12 -12)" d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z" fill="#be185d" stroke="none"></path></svg>';
 const CORAZON = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#be185d"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"></path></svg>';
 
 // ---------- arranque ----------
