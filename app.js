@@ -3,9 +3,9 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.7.1';
-const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro'];
-const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes'];
+const VERSION_APP = '1.8.0';
+const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
+const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
 const ptsDe = (min) => Math.max(1, Math.round(min / 5));
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
@@ -48,7 +48,7 @@ function semilla() {
     ],
     ov: {}, extras: [], ocultas: {}, prog: {}, hechas: {}, modo: { S: 'tiron', P: 'ratos' }, modoDia: {}, espacios: [], gastos: [], fijos: [], notas: [],
     presupuesto: { activo: false, importe: 400 }, fotos: {}, tema: 'auto', ajustes: { correo: { S: '', P: '' }, avisoCorreo: { S: false, P: false } },
-    puntos: {}, canjes: [], festivos: Object.assign({}, FEST), treguas: {}, registro: {},
+    puntos: {}, canjes: [], festivos: Object.assign({}, FEST), treguas: {}, registro: {}, propuestas: [],
     premios: [{ id: 1, n: 'Peli y palomitas en casa', p: 60 }, { id: 2, n: 'Desayuno especial juntos', p: 100 }, { id: 3, n: 'Cena fuera los dos', p: 200 }, { id: 4, n: 'Excursión de domingo', p: 300 }]
   };
 }
@@ -405,6 +405,15 @@ const App = {
       deshacer: () => this.deshacer(), sinHistorial: st.historial.length === 0,
       fotoUrl: Fotos.url(st.fotos[estKey]),
       saludo: 'Hoy tienes ' + hm(this.carga(hoyL, this.yo)) + ' de tareas' + (espHoy.some((e) => e.quien === this.yo) ? ' y un rato para ti.' : '.'),
+      props: (() => {
+        const yo = this.yo, fmtF = (f) => new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }).format(new Date(f));
+        const map = (x) => ({ texto: x.texto, de: NOM[x.de], color: COL[x.de][1], fecha: fmtF(x.fecha), estado: x.estado, aceptar: () => this.responderPropuesta(x, true), rechazar: () => this.responderPropuesta(x, false), retirar: () => this.responderPropuesta(x, false, true),
+          entendido: () => this.setState({ propuestas: st.propuestas.map((z) => z.id === x.id ? Object.assign({}, z, { avisado: true }) : z) }) });
+        const todas = st.propuestas.slice().sort((a, b) => b.id - a.id);
+        return { paraMi: todas.filter((x) => x.para === yo && x.estado === 'pendiente').map(map), mias: todas.filter((x) => x.de === yo && x.estado === 'pendiente').map(map),
+          respondidas: todas.filter((x) => x.de === yo && !x.avisado && (x.estado === 'aceptada' || x.estado === 'rechazada')).map(map),
+          historial: todas.filter((x) => x.estado !== 'pendiente' && x.estado !== 'retirada').slice(0, 6).map(map) };
+      })(),
       cambios: (() => {
         const visto = localStorage.getItem('casa.visto.' + this.yo) || '', otroK = this.yo === 'S' ? 'P' : 'S';
         const lista = Object.keys(st.registro || {}).map((k) => st.registro[k]).filter(Boolean).sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -565,6 +574,7 @@ const App = {
       ['dinero', () => tarjeta('Gastos fijos'), 'Gastos fijos', 'Alquiler, luz, agua… se suman cada mes. Pueden ir a medias o a nombre de uno.'],
       ['dinero', () => tarjeta('kakebo'), 'Cierre de mes', 'Tres preguntas para pensar juntos a fin de mes, sin reproches.'],
       ['nosotros', () => q('.bote'), 'El bote de los dos', 'Los puntos que han juntado y los premios. Al canjear uno, al otro le llega una nota.'],
+      ['nosotros', () => q('#propuestas'), 'Propuestas', 'Para cambiar algo del plan que les afecta a los dos, como quién hace una tarea todas las semanas. Nada cambia hasta que el otro dice que sí. También puedes proponer cualquier otra cosa.'],
       ['nosotros', () => q('#buzon'), 'Buzón de cambios', 'Aquí ves lo que cada uno ha cambiado en la app. Cuando ' + o + ' cambie algo, te sale un aviso en Hoy.'],
       ['hoy', () => { const c = Array.from(document.querySelectorAll('.persona')).find((e) => e.textContent === o); return c ? c.closest('.card') : null; }, 'La columna de ' + o, 'Ves todo lo suyo, pero solo marca cada uno lo propio. Si haces algo suyo, pulsa «Lo hago yo» o «Ya lo he hecho yo»: se lo apunta a tu nombre y le llega un aviso.'],
       ['nosotros', () => tarjeta('Una nota para'), 'Una nota para ' + o, 'Escríbela con letra a mano y elige el papel. Le aparece en su app al abrirla.'],
@@ -612,7 +622,7 @@ const App = {
   vNav(v) {
     const NAV = [['hoy', 'Hoy', '⌂'], ['cal', 'Calendario', '▦'], ['cuidado', 'Casa', '↻'], ['dinero', 'Dinero', '€'], ['nosotros', 'Nosotros', '♥'], ['ajustes', 'Ajustes', '✿']];
     return '<nav class="nav" aria-label="Secciones"><div class="navlogo">' + logo(52) + '<div><b>Nuestra casa</b><span>Samuel y Patricia</span></div></div>'
-      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + n[2] + (n[0] === 'nosotros' && (v.sinLeer.length || v.cambios.nuevos) ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
+      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + n[2] + (n[0] === 'nosotros' && (v.sinLeer.length || v.cambios.nuevos || v.props.paraMi.length || v.props.respondidas.length) ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
       + '<div class="navyo"><span class="sub">Estás como <b>' + v.yoNombre + '</b></span></div></nav>';
   },
   vCabecera(v) {
@@ -635,6 +645,8 @@ const App = {
   vHoy(v) {
     const st = v.st, t = v.t;
     let s = '';
+    v.props.paraMi.forEach((pr) => { s += '<button class="notabanner prop" data-c="' + this.h(() => { this.ir('nosotros'); setTimeout(() => { const el = document.getElementById('propuestas'); if (el) el.scrollIntoView({ block: 'start' }); }, 50); }) + '"><span>?</span> ' + pr.de + ' te propone algo. Toca para responder.</button>'; });
+    v.props.respondidas.forEach((pr) => { s += '<div class="notabanner prop"><span>' + (pr.estado === 'aceptada' ? '✓' : '·') + '</span><span class="flex1">' + v.otroNombre + (pr.estado === 'aceptada' ? ' ha aceptado tu propuesta: ' : ' prefiere que no: ') + esc(pr.texto) + '</span><button class="b3" data-c="' + this.h(pr.entendido) + '">Entendido</button></div>'; });
     if (v.cambios.nuevos) s += '<button class="notabanner cambios" data-c="' + this.h(() => { this.ir('nosotros'); setTimeout(() => { const el = document.getElementById('buzon'); if (el) el.scrollIntoView({ block: 'start' }); }, 50); }) + '"><span>↻</span> ' + v.cambios.de + ' ha hecho ' + v.cambios.nuevos + (v.cambios.nuevos === 1 ? ' cambio' : ' cambios') + ' en la app. Toca para verlos.</button>';
     v.sinLeer.forEach((n) => { s += '<button class="notabanner" data-c="' + this.h(() => { n.abrir(); this.ir('nosotros'); }) + '"><span>♥</span> ' + (n.mano ? n.de + ' te pide una mano' : n.tregua ? n.de + ' va en tregua hoy' : 'Tienes una nota de ' + n.de) + '. Tócala para leerla.</button>'; });
     s += '<div class="g2"><div class="hero">' + (v.fotoUrl ? '<img src="' + v.fotoUrl + '" alt="Foto de la estación">' : '<svg aria-hidden="true" viewBox="0 0 210 190" class="arte">' + t.arte + '</svg>')
@@ -770,6 +782,13 @@ const App = {
       + (b.ultimos.length ? '<div class="ultimos"><small class="eti">ÚLTIMOS PUNTOS</small>' + b.ultimos.map((x) => '<span class="entre"><span>' + esc(x.texto) + ' <small style="color:' + x.color + '">' + x.quien + '</small></span><b>+' + x.p + '</b></span>').join('') + '</div>' : '')
       + (b.canjes.length ? '<div class="ultimos"><small class="eti">CANJEADO</small>' + b.canjes.map((c) => '<span class="entre"><span>' + esc(c.texto) + '</span><b>−' + c.p + '</b></span>').join('') + '</div>' : '')
       + '</div>';
+    const pp = v.props;
+    s += '<div class="card prop-card" id="propuestas"><small class="eti">PROPUESTAS</small><h2>Lo que nos proponemos</h2><p class="sub">Para cambiar algo del plan que afecta a los dos. Nada cambia hasta que el otro dice que sí.</p>'
+      + pp.paraMi.map((x) => '<div class="propuesta para"><b style="color:' + x.color + '">' + x.de + ' te propone</b><span>' + esc(x.texto) + '</span><small class="sub">' + x.fecha + '</small><div class="fila"><button class="b1 peq" data-c="' + this.h(x.aceptar) + '">Me parece bien</button><button class="b2 peq" data-c="' + this.h(x.rechazar) + '">Mejor no, lo hablamos</button></div></div>').join('')
+      + pp.mias.map((x) => '<div class="propuesta"><b>Tu propuesta · esperando respuesta</b><span>' + esc(x.texto) + '</span><small class="sub">' + x.fecha + '</small><button class="b3 gris" style="align-self:flex-start" data-c="' + this.h(x.retirar) + '">Retirarla</button></div>').join('')
+      + (!pp.paraMi.length && !pp.mias.length ? '<span class="sub">No hay propuestas pendientes.</span>' : '')
+      + '<div class="form"><label class="lab w2">Proponer algo<input class="inp" placeholder="Ej.: ¿cenamos antes entre semana?" value="' + esc(st.propTexto || '') + '" data-in="' + this.h((e) => { this.U.propTexto = e.target.value; }) + '"></label><button class="b1" data-c="' + this.h(() => this.proponerLibre()) + '">Proponer</button></div>'
+      + (pp.historial.length ? '<div class="ultimos"><small class="eti">YA RESPONDIDAS</small>' + pp.historial.map((x) => '<span><b style="color:' + x.color + '">' + x.de + '</b> · ' + esc(x.texto) + ' <small class="sub">· ' + (x.estado === 'aceptada' ? 'aceptada' : 'mejor no') + '</small></span>').join('') + '</div>' : '') + '</div>';
     const cb = v.cambios;
     s += '<div class="card" id="buzon"><div class="entre"><span><small class="eti">BUZÓN DE CAMBIOS</small><h2>Lo que ha ido cambiando en la app</h2></span>' + (cb.nuevos ? '<button class="b2 peq" data-c="' + this.h(cb.visto) + '">Marcar como visto</button>' : '') + '</div>'
       + '<p class="sub">Cada cambio queda aquí 30 días, con quién lo hizo. Lo nuevo de ' + cb.de + ' sale resaltado.</p>'
@@ -822,12 +841,35 @@ const App = {
     if (!n) return this.info('Escribe el nombre de la tarea.');
     const cerrar = () => { this.U.ed = null; };
     if (e.tipo === 'tpl') {
-      const ov = Object.assign({}, st.ov); Object.keys(ov).forEach((k) => { if (k.split('|')[1] === String(e.id) && ov[k] === e.quien) delete ov[k]; });
-      cerrar(); return this.guardar({ tpl: st.tpl.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, dow: Number(e.dow), cada: Number(e.cada), quien: e.quien, area: e.area.trim() || t.area }) : t), ov: ov }, '«' + n + '» actualizada para todas las semanas.');
+      const orig = st.tpl.find((z) => z.id === e.id), cambiaQuien = orig && e.quien !== orig.quien;
+      const cambios = { tpl: st.tpl.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, dow: Number(e.dow), cada: Number(e.cada), area: e.area.trim() || t.area }) : t) };
+      if (cambiaQuien) cambios.propuestas = st.propuestas.concat([this.nuevaPropuesta('tpl', e.id, n, orig.quien, e.quien, 'los ' + DIAS[Number(e.dow)].toLowerCase() + (Number(e.dow) >= 5 ? 's' : ''))]);
+      cerrar(); return this.guardar(cambios, cambiaQuien ? '«' + n + '» guardada. Cambiar quién la hace es una propuesta: a ' + NOM[this.yo === 'S' ? 'P' : 'S'] + ' le llega para que diga si le parece bien.' : '«' + n + '» actualizada para todas las semanas.', cambiaQuien ? 'Propone que «' + n + '» la haga ' + (e.quien === 'J' ? 'la pareja junta' : NOM[e.quien]) + ' todas las semanas.' : undefined);
     }
     if (e.tipo === 'extra') { const ov = Object.assign({}, st.ov); delete ov['x' + e.id]; cerrar(); return this.guardar({ extras: st.extras.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, quien: e.quien }) : t), ov: ov }, '«' + n + '» actualizada.'); }
     const textos = { 2: 'cada 2 días', 3: 'cada 3 días', 7: 'cada semana', 10: 'cada semana y media', 14: 'cada dos semanas', 30: 'cada mes', 90: 'cada tres meses', 180: 'cada seis meses', 365: 'cada año' };
-    cerrar(); this.guardar({ periodicas: st.periodicas.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, cada: Number(e.cada), texto: textos[e.cada] || 'cada ' + e.cada + ' días', quien: t.fija || t.partes ? t.quien : e.quien }) : t) }, '«' + n + '» actualizada.');
+    const origP = st.periodicas.find((z) => z.id === e.id), cambiaP = origP && !origP.fija && !origP.partes && e.quien !== origP.quien;
+    const cambiosP = { periodicas: st.periodicas.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, cada: Number(e.cada), texto: textos[e.cada] || 'cada ' + e.cada + ' días' }) : t) };
+    if (cambiaP) cambiosP.propuestas = st.propuestas.concat([this.nuevaPropuesta('per', e.id, n, origP.quien, e.quien, textos[e.cada] || 'cada ' + e.cada + ' días')]);
+    cerrar(); this.guardar(cambiosP, cambiaP ? '«' + n + '» guardada. A ' + NOM[this.yo === 'S' ? 'P' : 'S'] + ' le llega la propuesta de cambiar quién la hace.' : '«' + n + '» actualizada.', cambiaP ? 'Propone que «' + n + '» la haga ' + (e.quien === 'J' ? 'la pareja junta' : NOM[e.quien]) + '.' : undefined);
+  },
+  nuevaPropuesta(tipo, ref, n, de, a, cuando) {
+    const yo = this.yo, otro = yo === 'S' ? 'P' : 'S', quienTxt = (q) => q === 'J' ? 'los dos juntos' : q === yo ? 'yo' : 'tú';
+    const texto = tipo === 'libre' ? n : 'Que «' + n + '» (' + cuando + ') ' + (a === 'J' ? 'la hagamos juntos' : a === yo ? 'la haga yo' + (de === 'J' ? ' solo' : ' en vez de ti') : 'la hagas tú' + (de === 'J' ? ' sola' : ' en vez de mí')) + ', todas las semanas.';
+    return { id: nid(), de: yo, para: otro, tipo: tipo, ref: ref, a: a, texto: texto, fecha: new Date().toISOString(), estado: 'pendiente', avisado: false };
+  },
+  responderPropuesta(pr, acepta, retirar) {
+    const st = this.full(), cambios = { propuestas: st.propuestas.map((x) => x.id === pr.id ? Object.assign({}, x, { estado: retirar ? 'retirada' : acepta ? 'aceptada' : 'rechazada', respondida: new Date().toISOString(), avisado: !!retirar }) : x) };
+    if (acepta && pr.tipo === 'tpl') { cambios.tpl = st.tpl.map((t) => t.id === pr.ref ? Object.assign({}, t, { quien: pr.a }) : t); const ov = Object.assign({}, st.ov); Object.keys(ov).forEach((k) => { if (k.split('|')[1] === String(pr.ref) && ov[k] === pr.a) delete ov[k]; }); cambios.ov = ov; }
+    if (acepta && pr.tipo === 'per') cambios.periodicas = st.periodicas.map((t) => t.id === pr.ref ? Object.assign({}, t, { quien: pr.a }) : t);
+    const resumen = pr.texto.length > 70 ? pr.texto.slice(0, 67) + '…' : pr.texto;
+    this.guardar(cambios, retirar ? 'Propuesta retirada.' : acepta ? 'Propuesta aceptada' + (pr.tipo === 'libre' ? '.' : ': el plan ya está cambiado.') : 'Propuesta respondida con un «mejor no». Lo pueden hablar con calma.', (retirar ? 'Ha retirado la propuesta: ' : acepta ? 'Ha aceptado la propuesta: ' : 'Ha dicho «mejor no» a la propuesta: ') + resumen);
+  },
+  proponerLibre() {
+    const st = this.full(), t = (this.U.propTexto || '').trim();
+    if (!t) return this.info('Escribe tu propuesta.');
+    this.U.propTexto = '';
+    this.guardar({ propuestas: st.propuestas.concat([this.nuevaPropuesta('libre', null, t)]) }, 'Propuesta enviada a ' + NOM[this.yo === 'S' ? 'P' : 'S'] + '.', 'Propone: ' + t);
   },
   quitarEdicion(todas) {
     const st = this.full(), e = this.U.ed; this.U.ed = null;
@@ -844,9 +886,9 @@ const App = {
     let f = '<label class="lab w2">Nombre<input class="inp" value="' + esc(e.n) + '" data-in="' + this.h(campo('n')) + '"></label>' + selE('Tiempo', 'min', mins);
     if (e.tipo === 'tpl') f += selE('Día', 'dow', DIAS.map((d, i) => [String(i), d])) + selE('Cada', 'cada', [['1', 'Todas las semanas'], ['2', 'Cada 2 semanas'], ['3', 'Cada 3 semanas'], ['4', 'Cada 4 semanas']]);
     if (e.tipo === 'per') f += selE('Cada cuánto', 'cada', [['2', 'Cada 2 días'], ['3', 'Cada 3 días'], ['7', 'Cada semana'], ['10', 'Cada semana y media'], ['14', 'Cada 2 semanas'], ['30', 'Cada mes'], ['90', 'Cada 3 meses'], ['180', 'Cada 6 meses'], ['365', 'Cada año']]);
-    if (!(e.tipo === 'per' && (e.fija || e.partes))) f += selE(e.tipo === 'tpl' ? 'Quién (todas las semanas)' : 'Quién', 'quien', [['S', 'Samuel'], ['P', 'Patricia'], ['J', 'Juntos']]);
+    if (!(e.tipo === 'per' && (e.fija || e.partes))) f += selE(e.tipo === 'extra' ? 'Quién' : 'Quién (se propone al otro)', 'quien', [['S', 'Samuel'], ['P', 'Patricia'], ['J', 'Juntos']]);
     if (e.tipo === 'tpl') f += '<label class="lab">Zona<input class="inp" value="' + esc(e.area) + '" data-in="' + this.h(campo('area')) + '"></label>';
-    const nota = e.tipo === 'tpl' ? 'Los cambios valen para todas las semanas.' : e.fija ? 'La gata es siempre de Samuel.' : e.partes ? 'Esta va por partes: cada uno hace la suya.' : '';
+    const nota = e.tipo === 'tpl' ? 'Los cambios valen para todas las semanas. Si cambias quién la hace, le llega al otro como propuesta.' : e.fija ? 'La gata es siempre de Samuel.' : e.partes ? 'Esta va por partes: cada uno hace la suya.' : '';
     return '<div class="tuto-velo" data-c="' + this.h(() => { this.U.ed = null; this.render(); }) + '"></div><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="ed-t"><div class="entre"><h2 id="ed-t">Editar tarea</h2><button class="b3 gris" data-c="' + this.h(() => { this.U.ed = null; this.render(); }) + '">Cerrar</button></div>'
       + (nota ? '<p class="sub">' + nota + '</p>' : '') + '<div class="form">' + f + '</div>'
       + '<button class="b1" data-c="' + this.h(() => this.guardarEdicion()) + '">Guardar cambios</button>'
@@ -914,6 +956,11 @@ const AYUDA = [
   [/^Marcar como visto/, 'Quita el aviso de cambios nuevos.'],
   [/^Hacerla juntos/, 'La hacen los dos ese día: sale en las dos columnas y al otro le llega un aviso.'],
   [/^Ya no juntos/, 'Vuelve a ser solo de quien la tenía.'],
+  [/^Me parece bien/, 'Acepta la propuesta: el cambio se aplica al momento.'],
+  [/^Mejor no/, 'No se cambia nada. Queda apuntado para hablarlo con calma.'],
+  [/^Proponer$/, 'Manda una propuesta al otro. Le saldrá en Hoy para responder.'],
+  [/^Retirarla/, 'Anula tu propuesta antes de que responda.'],
+  [/^Entendido/, 'Quita el aviso.'],
   [/^Mejor mañana/, 'Mueve esta tarea al día siguiente.'],
   [/^\+ Reservar mi tiempo/, 'Aparta un rato solo para ti. El reparto no lo toca y sale en verde en el calendario.'],
   [/^¿Tengo 10 minutos/, 'Te propone el siguiente paso pequeño que puedes hacer ahora.'],
