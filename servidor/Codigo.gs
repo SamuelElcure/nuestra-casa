@@ -2,12 +2,16 @@
  * NUESTRA CASA · servidor de la app de Samuel y Patricia
  *
  * La app vive en GitHub Pages y habla con este script:
- *   GET  ?api=hola&casa=CÓDIGO               → comprueba el código
- *   GET  ?api=estado&casa=CÓDIGO&v=N          → datos de la casa (o {igual:true} si no han cambiado)
- *   POST ?api=ops   {c, quien, ops:[...]}  → guarda cambios (cada op: {p:[ruta], v:valor|null})
- *   POST ?api=subir {c, quien, nombre, data} → guarda una foto en Drive y devuelve su id
- *   GET  ?api=foto&casa=CÓDIGO&id=ID          → devuelve la foto
- *   GET  ?ics=CÓDIGO                       → calendario para suscribirse (Apple / Google)
+ *   POST ?api=entrar {quien, clave}        → devuelve una llave de sesión (t). La primera vez, la clave es el código de la casa
+ *   POST ?api=clave  {quien, t, nueva}     → cada uno pone o cambia su contraseña (la llave anterior deja de valer)
+ *   GET  ?api=estado&quien=S&t=LLAVE&v=N   → datos de la casa (o {igual:true} si no han cambiado)
+ *   POST ?api=ops    {quien, t, ops:[...]} → guarda cambios (cada op: {p:[ruta], v:valor|null})
+ *   POST ?api=subir  {quien, t, nombre, data} → guarda una foto en Drive y devuelve su id
+ *   GET  ?api=foto&quien=S&t=LLAVE&id=ID   → devuelve la foto
+ *   GET  ?ics=LLAVE_CALENDARIO             → calendario para suscribirse (Apple / Google)
+ *
+ * Si alguien olvida su contraseña: ejecuta «olvideSamuel» u «olvidePatricia» desde el editor
+ * y esa persona vuelve a entrar con el código de la casa.
  *
  * Los datos se guardan en un archivo JSON de la carpeta «Nuestra casa · fotos» de Drive.
  * Implementación: Aplicación web · Ejecutar como: Yo · Acceso: Cualquier usuario.
@@ -24,9 +28,8 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
     if (p.ics) return ics_(p.ics);
-    if (p.api === 'hola') { comprobar_(p.casa); return json_({ ok: true }); }
-    if (p.api === 'estado') { comprobar_(p.casa); return json_(estado_(Number(p.v || 0))); }
-    if (p.api === 'foto') { comprobar_(p.casa); return json_(foto_(p.id)); }
+    if (p.api === 'estado') { verificar_(p.quien, p.t); return json_(estado_(Number(p.v || 0))); }
+    if (p.api === 'foto') { verificar_(p.quien, p.t); return json_(foto_(p.id)); }
     return HtmlService.createHtmlOutput('<p style="font:18px system-ui;margin:40px">La app de la casa está aquí: <a href="' + URL_APP + '">' + URL_APP + '</a></p>').setTitle('Nuestra casa');
   } catch (err) { return json_({ error: err.message }); }
 }
@@ -35,7 +38,9 @@ function doPost(e) {
   const p = (e && e.parameter) || {};
   try {
     const b = JSON.parse((e.postData && e.postData.contents) || '{}');
-    comprobar_(b.c);
+    if (p.api === 'entrar') return json_(entrar_(b.quien, b.clave));
+    verificar_(b.quien, b.t);
+    if (p.api === 'clave') return json_(cambiarClave_(b.quien, b.nueva));
     if (p.api === 'ops') return json_(aplicar_(b.ops || [], b.quien));
     if (p.api === 'subir') return json_(subir_(b.data, b.nombre, b.quien));
     throw new Error('Acción desconocida.');
@@ -43,8 +48,52 @@ function doPost(e) {
 }
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-function comprobar_(c) { if (String(c || '').trim() !== CODIGO_CASA) throw new Error('El código de casa no es correcto.'); }
 function props_() { return PropertiesService.getScriptProperties(); }
+
+/* ---------- Contraseñas y llaves de sesión ---------- */
+
+function hex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
+function secreto_() {
+  let s = props_().getProperty('SECRETO');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); props_().setProperty('SECRETO', s); }
+  return s;
+}
+function hmac_(texto) { return hex_(Utilities.computeHmacSha256Signature(texto, secreto_())); }
+function resumen_(sal, clave) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + ':' + clave, Utilities.Charset.UTF_8)); }
+function guardada_(quien) { return props_().getProperty('CLAVE_' + quien); }
+function llave_(quien) { return hmac_(quien + ':' + (guardada_(quien) || 'provisional')); }
+function llaveCalendario_() { return hmac_('calendario').slice(0, 32); }
+function persona_(quien) { if (quien !== 'S' && quien !== 'P') throw new Error('Elige quién eres.'); return quien; }
+
+function entrar_(quien, clave) {
+  persona_(quien);
+  clave = String(clave || '').trim();
+  const g = guardada_(quien);
+  if (g) {
+    const partes = g.split(':');
+    if (resumen_(partes[0], clave) !== partes[1]) throw new Error('Contraseña incorrecta.');
+  } else if (clave !== CODIGO_CASA) {
+    throw new Error('Contraseña incorrecta. Si es tu primera vez, usa el código de la casa.');
+  }
+  return { t: llave_(quien), provisional: !g, cal: llaveCalendario_() };
+}
+
+function verificar_(quien, t) {
+  persona_(quien);
+  if (!t || String(t) !== llave_(quien)) throw new Error('Sesión caducada. Vuelve a entrar.');
+}
+
+function cambiarClave_(quien, nueva) {
+  nueva = String(nueva || '').trim();
+  if (nueva.length < 6) throw new Error('La contraseña tiene que tener al menos 6 caracteres.');
+  if (nueva === CODIGO_CASA) throw new Error('Elige una contraseña distinta del código de la casa.');
+  const sal = Utilities.getUuid();
+  props_().setProperty('CLAVE_' + quien, sal + ':' + resumen_(sal, nueva));
+  return { t: llave_(quien), provisional: false, cal: llaveCalendario_() };
+}
+
+function olvideSamuel() { props_().deleteProperty('CLAVE_S'); console.log('Samuel puede volver a entrar con el código de la casa.'); }
+function olvidePatricia() { props_().deleteProperty('CLAVE_P'); console.log('Patricia puede volver a entrar con el código de la casa.'); }
 
 function conBloqueo_(fn) {
   const l = LockService.getScriptLock();
@@ -135,7 +184,7 @@ function avisarNota_(n, est) {
 /* ---------- Calendario para suscribirse ---------- */
 
 function ics_(c) {
-  comprobar_(c);
+  if (String(c) !== llaveCalendario_()) throw new Error('Enlace de calendario no válido.');
   const est = leer_().estado || {};
   const lista = function (m) { return Object.keys(m || {}).map(function (k) { return m[k]; }); };
   const tpl = lista(est.tpl), extras = lista(est.extras), espacios = lista(est.espacios), ov = est.ov || {}, ocultas = est.ocultas || {};

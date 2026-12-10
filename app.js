@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.1.0';
+const VERSION_APP = '1.2.0';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas'];
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
@@ -95,7 +95,7 @@ const Sync = {
     const url = API + '?' + new URLSearchParams(params).toString();
     const r = cuerpo ? await fetch(url, { method: 'POST', body: JSON.stringify(cuerpo), redirect: 'follow' }) : await fetch(url, { redirect: 'follow' });
     const j = await r.json();
-    if (j.error) throw new Error(j.error);
+    if (j.error) { if (j.error.indexOf('Sesión caducada') === 0) App.caducada(); throw new Error(j.error); }
     return j;
   },
   guardarLocal() { try { localStorage.setItem('casa.almacen', JSON.stringify({ v: this.v, almacen: this.almacen, pendientes: this.pendientes })); } catch (e) { /* sin espacio */ } },
@@ -106,7 +106,7 @@ const Sync = {
     this.enviando = true;
     const lote = this.pendientes.slice();
     try {
-      const j = await this.llamar({ api: 'ops' }, { c: App.codigo, quien: App.yo, ops: lote });
+      const j = await this.llamar({ api: 'ops' }, { quien: App.yo, t: App.token, ops: lote });
       this.pendientes = this.pendientes.slice(lote.length);
       this.v = j.v; this.almacen = aplicarOps(j.estado, this.pendientes);
       this.sinConexion = false; this.guardarLocal(); App.desdeServidor();
@@ -117,7 +117,7 @@ const Sync = {
   async consultar() {
     if (this.enviando || this.pendientes.length) return this.enviar();
     try {
-      const j = await this.llamar({ api: 'estado', casa: App.codigo, v: this.v });
+      const j = await this.llamar({ api: 'estado', quien: App.yo, t: App.token, v: this.v });
       this.sinConexion = false;
       if (j.igual) return;
       if (!j.estado || !j.estado.tpl) { this.almacen = aAlmacen(semilla()); this.pendientes = diferencias({}, this.almacen, [], []); this.guardarLocal(); App.render(); return this.enviar(); }
@@ -133,7 +133,7 @@ const Fotos = {
     if (!id) return '';
     if (this.cache[id]) return this.cache[id];
     try { const l = localStorage.getItem('casa.foto.' + id); if (l) { this.cache[id] = l; return l; } } catch (e) { /* nada */ }
-    if (!this.pedidas[id]) { this.pedidas[id] = true; Sync.llamar({ api: 'foto', casa: App.codigo, id: id }).then((j) => { this.cache[id] = j.data; try { localStorage.setItem('casa.foto.' + id, j.data); } catch (e) { /* llena */ } App.render(); }).catch(() => { this.pedidas[id] = false; }); }
+    if (!this.pedidas[id]) { this.pedidas[id] = true; Sync.llamar({ api: 'foto', quien: App.yo, t: App.token, id: id }).then((j) => { this.cache[id] = j.data; try { localStorage.setItem('casa.foto.' + id, j.data); } catch (e) { /* llena */ } App.render(); }).catch(() => { this.pedidas[id] = false; }); }
     return '';
   },
   comprimir(file, max) {
@@ -145,7 +145,7 @@ const Fotos = {
   },
   async subir(file, nombre) {
     const data = await this.comprimir(file, 1400);
-    const j = await Sync.llamar({ api: 'subir' }, { c: App.codigo, quien: App.yo, nombre: nombre, data: data });
+    const j = await Sync.llamar({ api: 'subir' }, { quien: App.yo, t: App.token, nombre: nombre, data: data });
     this.cache[j.id] = data;
     return j.id;
   }
@@ -153,7 +153,7 @@ const Fotos = {
 
 // ---------- lógica (la del mockup definitivo) ----------
 const App = {
-  codigo: '', yo: '', U: {}, H: [],
+  token: '', cal: '', yo: '', U: {}, H: [],
   uiInicial() {
     return { pantalla: 'hoy', vistaCal: 'semana', fecha: hoyReal(), mesDinero: hoyReal().slice(0, 7), exportado: false, historial: [], aviso: '', deshacible: false, resalte: '', consejo: Math.floor(Math.random() * 7), surgeTexto: '',
       verForm: false, fNombre: '', fSeccion: 'dia', fCada: '7', fMin: '15', fQuien: 'auto', verEspacio: false, eCuando: 'una', eDesde: '18:00', eHasta: '19:00', eNota: '',
@@ -357,7 +357,7 @@ const App = {
     const pronto = per.filter((p) => p.resta <= 1).sort((a, b) => a.resta - b.resta).slice(0, 4);
     const misNotas = st.notas.filter((n) => n.para === this.yo).sort((a, b) => b.id - a.id), sinLeer = misNotas.filter((n) => !n.leida);
     const notaVista = (n) => ({ id: n.id, texto: n.texto, de: NOM[n.de], papel: PAP[n.papel || 0][1], letra: LET[n.letra || 0], fecha: new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(n.fecha)), leida: n.leida, mano: n.tipo === 'mano', abrir: () => this.leerNota(n) });
-    const icsUrl = API + '?ics=' + encodeURIComponent(this.codigo);
+    const icsUrl = API + '?ics=' + encodeURIComponent(this.cal);
     return {
       st: st, t: t, estKey: estKey, hoy: hoy, fechaCorta: fmt({ day: 'numeric', month: 'long' }), tituloPantalla: titulos[st.pantalla], yoNombre: NOM[this.yo], otroNombre: NOM[otro], otro: otro, hm: hm, eur: eur,
       deshacer: () => this.deshacer(), sinHistorial: st.historial.length === 0,
@@ -395,7 +395,8 @@ const App = {
     const raiz = document.getElementById('app');
     if (!raiz) return;
     this.H = [];
-    if (!this.codigo || !this.yo) { raiz.innerHTML = this.vLogin(); return; }
+    if (!this.token || !this.yo) { raiz.innerHTML = this.vLogin(); return; }
+    if (this.U.ponerClave) { raiz.innerHTML = this.vPonerClave(); return; }
     if (!Sync.almacen) { raiz.innerHTML = '<div class="cargando">Abriendo la casa…</div>'; return; }
     const v = this.vals();
     document.documentElement.style.setProperty('--main', v.t.main);
@@ -411,22 +412,55 @@ const App = {
     const elegido = this.U.loginYo || '';
     return '<div class="login"><div class="card login-card"><div class="logo-login">' + logo(96) + '</div><h1>Nuestra casa</h1><p class="sub">Cuadrante de corresponsabilidad de Samuel y Patricia.</p>'
       + '<span class="lab">¿Quién eres?</span><div class="seg">' + ['S', 'P'].map((p) => '<button aria-pressed="' + (elegido === p) + '" data-c="' + this.h(() => { this.U.loginYo = p; this.render(); }) + '">' + NOM[p] + '</button>').join('') + '</div>'
-      + '<label class="lab">Código de la casa<small class="sub" style="font-weight:400">El mismo para los dos. Solo se pone la primera vez en cada móvil.</small><input class="inp" id="login-codigo" autocomplete="off" autocapitalize="none" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
+      + '<label class="lab">Tu contraseña<small class="sub" style="font-weight:400">La primera vez, escribe el código de la casa. Al entrar pondrás tu propia contraseña.</small><input class="inp" id="login-codigo" type="password" autocomplete="current-password" autocapitalize="none" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
       + '<button class="b1" data-c="' + this.h(() => this.entrar()) + '">Entrar</button>'
       + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '') + '</div></div>';
   },
   async entrar() {
     const yo = this.U.loginYo, c = (this.U.loginCodigo || '').trim();
     if (!yo) { this.U.loginError = 'Elige quién eres.'; return this.render(); }
-    if (!c) { this.U.loginError = 'Escribe el código de la casa.'; return this.render(); }
+    if (!c) { this.U.loginError = 'Escribe tu contraseña o, si es la primera vez, el código de la casa.'; return this.render(); }
     this.U.loginError = 'Comprobando…'; this.render();
-    try { await Sync.llamar({ api: 'hola', casa: c }); } catch (e) { this.U.loginError = e.message.indexOf('código') >= 0 ? 'El código no es correcto.' : 'No hay conexión con la casa. Prueba en un momento.'; return this.render(); }
-    this.codigo = c; this.yo = yo; this.U.loginError = '';
-    localStorage.setItem('casa.codigo', c); localStorage.setItem('casa.yo', yo);
-    if (!localStorage.getItem('casa.tutorial.' + yo)) this.U.tutorial = 0;
+    let j;
+    try { j = await Sync.llamar({ api: 'entrar' }, { quien: yo, clave: c }); } catch (e) { this.U.loginError = e.message.indexOf('Contraseña') === 0 ? e.message : 'No hay conexión con la casa. Prueba en un momento.'; return this.render(); }
+    this.sesion(yo, j);
+    this.U.loginError = ''; this.U.loginCodigo = '';
+    this.U.ponerClave = !!j.provisional;
+    if (!j.provisional && !localStorage.getItem('casa.tutorial.' + yo)) this.U.tutorial = 0;
     this.render(); Sync.consultar();
   },
-  salir() { localStorage.removeItem('casa.codigo'); localStorage.removeItem('casa.yo'); localStorage.removeItem('casa.almacen'); this.codigo = ''; this.yo = ''; Sync.almacen = null; Sync.v = 0; this.render(); },
+  sesion(yo, j) {
+    this.yo = yo; this.token = j.t; this.cal = j.cal;
+    localStorage.setItem('casa.yo', yo); localStorage.setItem('casa.t', j.t); localStorage.setItem('casa.cal', j.cal);
+  },
+  caducada() {
+    localStorage.removeItem('casa.t'); this.token = ''; this.U.loginYo = this.yo; this.U.loginError = 'Tu sesión ha caducado (por ejemplo, porque has cambiado la contraseña en otro móvil). Vuelve a entrar.'; this.render();
+  },
+  vPonerClave() {
+    return '<div class="login"><div class="card login-card"><div class="logo-login">' + logo(80) + '</div><h1>Pon tu contraseña</h1><p class="sub">Hola, ' + NOM[this.yo] + '. El código de la casa solo vale para la primera vez. Elige una contraseña tuya: solo la sabrás tú.</p>'
+      + this.camposClave() + '</div></div>';
+  },
+  camposClave() {
+    return '<label class="lab">Nueva contraseña<small class="sub" style="font-weight:400">Al menos 6 caracteres.</small><input class="inp" type="password" autocomplete="new-password" value="' + esc(this.U.clave1 || '') + '" data-in="' + this.h((e) => { this.U.clave1 = e.target.value; }) + '"></label>'
+      + '<label class="lab">Repítela<input class="inp" type="password" autocomplete="new-password" value="' + esc(this.U.clave2 || '') + '" data-in="' + this.h((e) => { this.U.clave2 = e.target.value; }) + '"></label>'
+      + '<button class="b1" data-c="' + this.h(() => this.guardarClave()) + '">Guardar mi contraseña</button>'
+      + (this.U.claveError ? '<p class="' + (this.U.claveError === 'Guardando…' ? 'sub' : 'error') + '">' + esc(this.U.claveError) + '</p>' : '');
+  },
+  async guardarClave() {
+    const a = (this.U.clave1 || '').trim(), b = (this.U.clave2 || '').trim();
+    if (a.length < 6) { this.U.claveError = 'La contraseña tiene que tener al menos 6 caracteres.'; return this.render(); }
+    if (a !== b) { this.U.claveError = 'Las dos contraseñas no coinciden.'; return this.render(); }
+    this.U.claveError = 'Guardando…'; this.render();
+    let j;
+    try { j = await Sync.llamar({ api: 'clave' }, { quien: this.yo, t: this.token, nueva: a }); } catch (e) { this.U.claveError = e.message.indexOf('Sesión') === 0 ? '' : e.message.indexOf('contraseña') >= 0 || e.message.indexOf('Elige') === 0 ? e.message : 'No hay conexión con la casa. Prueba en un momento.'; return this.render(); }
+    this.sesion(this.yo, j);
+    const primera = this.U.ponerClave;
+    this.U.ponerClave = false; this.U.clave1 = ''; this.U.clave2 = ''; this.U.claveError = ''; this.U.verClave = false;
+    if (primera && !localStorage.getItem('casa.tutorial.' + this.yo)) this.U.tutorial = 0;
+    this.U.aviso = 'Contraseña guardada. A partir de ahora entras con ella.'; this.U.deshacible = false;
+    this.render();
+  },
+  salir() { ['casa.codigo', 'casa.t', 'casa.cal', 'casa.yo', 'casa.almacen'].forEach((k) => localStorage.removeItem(k)); this.token = ''; this.cal = ''; this.yo = ''; Sync.almacen = null; Sync.v = 0; Sync.pendientes = []; this.render(); },
   pasosTutorial() {
     const o = NOM[this.yo === 'S' ? 'P' : 'S'];
     return [
@@ -620,6 +654,7 @@ const App = {
       + '<label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (aj.avisoCorreo[this.yo] ? 'checked' : '') + ' data-ch="' + this.h(() => { const a = clon(aj); a.avisoCorreo[this.yo] = !a.avisoCorreo[this.yo]; this.setState({ ajustes: a }); }) + '"> Avisarme también por correo</label></div></div>';
     s += '<div class="card"><h2>Instalar en el móvil</h2><span><b>iPhone:</b> abre esta página en Safari, toca Compartir y luego «Añadir a pantalla de inicio».</span><span><b>Android:</b> en Chrome, toca el menú ⋮ y «Instalar aplicación».</span><small class="sub">Versión ' + VERSION_APP + '. Las actualizaciones llegan solas al abrirla.</small></div>';
     s += '<div class="card"><h2>Tutorial</h2><span>Un recorrido rápido por cada parte de la app.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => { this.U.tutorial = 0; this.U.pantalla = 'hoy'; window.scrollTo(0, 0); this.render(); }) + '">Ver el tutorial</button></div>';
+    s += '<div class="card"><h2>Mi contraseña</h2><span>Cada uno tiene la suya. Si la cambias, tendrás que volver a entrar en tus otros dispositivos.</span>' + (this.U.verClave ? this.camposClave() : '<button class="b2" style="align-self:flex-start" data-c="' + this.h(() => { this.U.verClave = true; this.U.claveError = ''; this.render(); }) + '">Cambiar mi contraseña</button>') + '</div>';
     s += '<div class="card"><h2>Sesión</h2><span>Estás como <b>' + v.yoNombre + '</b>.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => this.salir()) + '">Salir o cambiar de persona</button></div>';
     return s;
   },
@@ -648,15 +683,18 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.
 
 function arrancar() {
   App.U = App.uiInicial();
-  App.codigo = localStorage.getItem('casa.codigo') || '';
+  if (localStorage.getItem('casa.codigo')) { localStorage.removeItem('casa.codigo'); localStorage.removeItem('casa.almacen'); }
+  App.token = localStorage.getItem('casa.t') || '';
+  App.cal = localStorage.getItem('casa.cal') || '';
   App.yo = localStorage.getItem('casa.yo') || '';
+  App.U.loginYo = App.yo;
   App.U.gPago = App.yo || 'S';
-  if (App.codigo) Sync.cargarLocal();
-  if (App.codigo && App.yo && !localStorage.getItem('casa.tutorial.' + App.yo)) App.U.tutorial = 0;
+  if (App.token) Sync.cargarLocal();
+  if (App.token && App.yo && !localStorage.getItem('casa.tutorial.' + App.yo)) App.U.tutorial = 0;
   App.render();
-  if (App.codigo) { Sync.consultar(); if (Sync.pendientes.length) Sync.enviar(); }
-  setInterval(() => { if (App.codigo && document.visibilityState === 'visible') Sync.consultar(); }, 15000);
-  document.addEventListener('visibilitychange', () => { if (App.codigo && document.visibilityState === 'visible') { if (App.U.fecha !== hoyReal() && App.U.pantalla === 'hoy') App.U.fecha = hoyReal(); Sync.consultar(); } });
+  if (App.token) { Sync.consultar(); if (Sync.pendientes.length) Sync.enviar(); }
+  setInterval(() => { if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') Sync.consultar(); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') { if (App.U.fecha !== hoyReal() && App.U.pantalla === 'hoy') App.U.fecha = hoyReal(); Sync.consultar(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 if (typeof module !== 'undefined') module.exports = { App, Sync, semilla, aAlmacen, deAlmacen, diferencias, aplicarOps };
