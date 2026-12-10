@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.8.1';
+const VERSION_APP = '1.9.0';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -487,6 +487,25 @@ const App = {
       + '<button class="b1" data-c="' + this.h(() => this.entrar()) + '">Entrar</button>'
       + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '') + '</div></div>';
   },
+  async versionPublicada() {
+    try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json(); return j.v; } catch (e) { return null; }
+  },
+  async comprobarVersion() {
+    const v = await this.versionPublicada();
+    if (v && v !== VERSION_APP && !this.U.versionNueva) { this.U.versionNueva = v; this.render(); }
+  },
+  async actualizar() {
+    this.setState({ aviso: 'Actualizando…', deshacible: false });
+    const v = await this.versionPublicada();
+    if (v && v !== VERSION_APP) {
+      try { if ('serviceWorker' in navigator) { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map((r) => r.update())); } if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch (e) { /* sigue */ }
+      location.reload(); return;
+    }
+    if (Sync.pendientes.length) await Sync.enviar();
+    if (!Sync.pendientes.length) Sync.v = 0;
+    await Sync.consultar();
+    this.setState({ aviso: Sync.sinConexion ? 'Sin conexión: no se ha podido actualizar. Lo intento de nuevo en un momento.' : 'Al día: ya tienes lo último de los dos.', deshacible: false });
+  },
   async entrar() {
     const yo = this.U.loginYo, c = (this.U.loginCodigo || '').trim();
     if (!yo) { this.U.loginError = 'Elige quién eres.'; return this.render(); }
@@ -628,7 +647,8 @@ const App = {
   vCabecera(v) {
     const st = v.st;
     let s = '<div class="cab"><div><p class="sub fuerte">' + v.t.nombre + ' · ' + v.fechaCorta + (Sync.sinConexion ? ' · <span class="offline">sin conexión, se guardará al volver</span>' : Sync.pendientes.length ? ' · guardando…' : '') + '</p><h1>' + esc(v.tituloPantalla) + '</h1></div>'
-      + '<div class="fila"><button class="b2" ' + (v.sinHistorial ? 'disabled' : '') + ' data-c="' + this.h(v.deshacer) + '">↶ Deshacer</button><button class="b1" data-c="' + this.h(() => this.setState({ verForm: true, verEspacio: false, fSeccion: st.pantalla === 'cuidado' ? 'cada' : 'dia' })) + '">+ Añadir tarea</button></div></div>';
+      + '<div class="fila"><button class="b2" aria-label="Actualizar" data-c="' + this.h(() => this.actualizar()) + '">↻ Actualizar</button><button class="b2" ' + (v.sinHistorial ? 'disabled' : '') + ' data-c="' + this.h(v.deshacer) + '">↶ Deshacer</button><button class="b1" data-c="' + this.h(() => this.setState({ verForm: true, verEspacio: false, fSeccion: st.pantalla === 'cuidado' ? 'cada' : 'dia' })) + '">+ Añadir tarea</button></div></div>';
+    if (this.U.versionNueva) s += '<button class="notabanner version" data-c="' + this.h(() => this.actualizar()) + '"><span>↻</span> Hay una versión nueva de la app. Toca para actualizar.</button>';
     if (st.aviso) s += '<div class="aviso" role="status"><span>' + esc(st.aviso) + '</span>' + (st.deshacible && st.historial.length ? '<button data-c="' + this.h(v.deshacer) + '">Deshacer</button>' : '') + '<button class="x" aria-label="Cerrar aviso" data-c="' + this.h(() => this.setState({ aviso: '', resalte: '' })) + '">×</button></div>';
     if (st.verForm) {
       const dDia = 'Solo el ' + this.nombreDia(st.fecha), dSem = 'Cada ' + new Intl.DateTimeFormat('es-ES', { weekday: 'long', timeZone: 'UTC' }).format(this.d(st.fecha)), sinCada = st.fSeccion === 'dia' || st.fSeccion === 'semanal';
@@ -941,6 +961,7 @@ const AYUDA = [
   [/^navb:Dinero/, 'Gastos de casa, tickets, gastos fijos y presupuesto. Se suma solo.'],
   [/^navb:Nosotros/, 'Puntos en familia, notas para el otro, consejos y tiempo propio.'],
   [/^navb:Ajustes/, 'Estación y fotos, correo, contraseña y tutorial.'],
+  [/^↻ Actualizar|^Actualizar$/, 'Trae al momento los cambios del otro y, si hay una versión nueva de la app, la carga.'],
   [/^↶ Deshacer|^Deshacer$/, 'Deshace el último cambio. Puedes deshacer varios seguidos.'],
   [/^\+ Añadir tarea/, 'Crea una tarea: de un día, de cada semana, de cada cierto tiempo o invisible.'],
   [/^Del tirón/, 'Para hoy: todo seguido. Te dice cuánto tardas y a qué hora acabas.'],
@@ -1035,8 +1056,9 @@ function arrancar() {
   if (App.token && App.yo && !localStorage.getItem('casa.tutorial.' + App.yo)) App.U.tutorial = 0;
   App.render();
   if (App.token) { Sync.consultar(); if (Sync.pendientes.length) Sync.enviar(); }
+  App.comprobarVersion(); setInterval(() => { if (document.visibilityState === 'visible') App.comprobarVersion(); }, 5 * 60000);
   setInterval(() => { if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') Sync.consultar(); }, 15000);
-  document.addEventListener('visibilitychange', () => { if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') { if (App.U.fecha !== hoyReal() && App.U.pantalla === 'hoy') App.U.fecha = hoyReal(); Sync.consultar(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') App.comprobarVersion(); if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') { if (App.U.fecha !== hoyReal() && App.U.pantalla === 'hoy') App.U.fecha = hoyReal(); Sync.consultar(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 if (typeof module !== 'undefined') module.exports = { App, Sync, semilla, aAlmacen, deAlmacen, diferencias, aplicarOps };
