@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.9.0';
+const VERSION_APP = '1.9.1';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -317,7 +317,7 @@ const App = {
       const ult = ults.filter(Boolean).sort()[0], n = ult ? diasDesde(ult) : 0, resta = sinDato ? 99 : p.cada - n;
       const estado = sinDato ? 'Sin apuntar todavía' : resta > 1 ? 'Al día' : resta === 1 ? 'Toca mañana' : resta === 0 ? 'Toca hoy' : 'Toca desde hace ' + (-resta) + (resta === -1 ? ' día' : ' días');
       const hace = p.partes ? 'Un poco cada uno' : (sinDato ? 'Toca «Hecho hoy» la próxima vez' : n <= 0 ? 'Hecho hoy' : n === 1 ? 'Hecho ayer' : 'Hecho hace ' + n + ' días');
-      return { id: p.id, n: p.n, hace: hace, texto: p.texto, estado: estado, resta: resta, quien: p.partes ? 'Los dos' : NOM[p.quien] + (p.fija ? ' · siempre' : ''), colQuien: p.partes ? '#6d28d9' : COL[p.quien][1],
+      return { id: p.id, quienK: p.partes ? (p.partes.filter((y) => !y.ultima || diasDesde(y.ultima) >= p.cada).some((y) => y.quien === this.yo) ? this.yo : '-') : p.quien, n: p.n, hace: hace, texto: p.texto, estado: estado, resta: resta, quien: p.partes ? 'Los dos' : NOM[p.quien] + (p.fija ? ' · siempre' : ''), colQuien: p.partes ? '#6d28d9' : COL[p.quien][1],
         fondo: resta > 1 ? '#f2f4f9' : '#fff4dc', colEstado: resta > 1 ? '#4a5468' : '#8a5a00', pct: sinDato ? '0%' : Math.min(100, Math.round(n / p.cada * 100)) + '%', barra: resta > 1 ? '#9fb3d1' : '#e0a031',
         partes: (p.partes || []).map((y, j) => { const dn = y.ultima ? diasDesde(y.ultima) : null; return { texto: NOM[y.quien] + ': ' + y.n, hace: dn === null ? 'sin apuntar' : dn <= 0 ? 'hoy' : dn === 1 ? 'ayer' : 'hace ' + dn + ' días', color: COL[y.quien][1], hecho: () => this.periodicaHecha(p, j) }; }),
         hecho: () => this.periodicaHecha(p), quitar: () => this.quitarPeriodica(p), editar: () => this.abrirEditorPer(p),
@@ -405,6 +405,17 @@ const App = {
       deshacer: () => this.deshacer(), sinHistorial: st.historial.length === 0,
       fotoUrl: Fotos.url(st.fotos[estKey]),
       saludo: 'Hoy tienes ' + hm(this.carga(hoyL, this.yo)) + ' de tareas' + (espHoy.some((e) => e.quien === this.yo) ? ' y un rato para ti.' : '.'),
+      miHoy: (() => {
+        const yo = this.yo, h = hoyReal(), lista = this.del(st, h).filter((x) => (x.quien === yo || x.quien === 'J') && !this.hechaYa(st, x));
+        const perHoy = per.filter((p2) => p2.resta <= 0 && (p2.quienK === yo || p2.quienK === 'J'));
+        const nombres = lista.map((x) => x.n.toLowerCase()).concat(perHoy.map((p2) => p2.n.toLowerCase()));
+        const minutos = lista.reduce((a, x) => a + x.min, 0);
+        const tregua = !!(st.treguas || {})[yo + '|' + h];
+        const lis = nombres.length > 1 ? nombres.slice(0, -1).join(', ') + ' y ' + nombres[nombres.length - 1] : nombres[0];
+        return { vacio: !nombres.length, tregua: tregua,
+          texto: tregua ? 'Hoy estás en tregua. Lo tuyo te espera para cuando puedas.' : !nombres.length ? 'Hoy ya no te queda nada. El resto del día es tuyo ♥' : 'Hoy te toca: ' + (nombres.length > 4 ? nombres.slice(0, 4).join(', ') + ' y ' + (nombres.length - 4) + ' más' : lis) + (minutos ? ' · ' + hm(minutos) : ''),
+          ir: () => { this.setState({ pantalla: 'hoy', fecha: h, verForm: false, verEspacio: false }); setTimeout(() => { const c = Array.from(document.querySelectorAll('.persona')).find((e) => e.textContent === NOM[yo]); if (c) c.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); } };
+      })(),
       props: (() => {
         const yo = this.yo, fmtF = (f) => new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }).format(new Date(f));
         const map = (x) => ({ texto: x.texto, de: NOM[x.de], color: COL[x.de][1], fecha: fmtF(x.fecha), estado: x.estado, aceptar: () => this.responderPropuesta(x, true), rechazar: () => this.responderPropuesta(x, false), retirar: () => this.responderPropuesta(x, false, true),
@@ -648,6 +659,7 @@ const App = {
     const st = v.st;
     let s = '<div class="cab"><div><p class="sub fuerte">' + v.t.nombre + ' · ' + v.fechaCorta + (Sync.sinConexion ? ' · <span class="offline">sin conexión, se guardará al volver</span>' : Sync.pendientes.length ? ' · guardando…' : '') + '</p><h1>' + esc(v.tituloPantalla) + '</h1></div>'
       + '<div class="fila"><button class="b2" aria-label="Actualizar" data-c="' + this.h(() => this.actualizar()) + '">↻ Actualizar</button><button class="b2" ' + (v.sinHistorial ? 'disabled' : '') + ' data-c="' + this.h(v.deshacer) + '">↶ Deshacer</button><button class="b1" data-c="' + this.h(() => this.setState({ verForm: true, verEspacio: false, fSeccion: st.pantalla === 'cuidado' ? 'cada' : 'dia' })) + '">+ Añadir tarea</button></div></div>';
+    s = '<button class="mihoy' + (v.miHoy.vacio ? ' libre' : '') + (v.miHoy.tregua ? ' tregua' : '') + '" data-c="' + this.h(v.miHoy.ir) + '"><span class="flex1">' + esc(v.miHoy.texto) + '</span><span aria-hidden="true">→</span></button>' + s;
     if (this.U.versionNueva) s += '<button class="notabanner version" data-c="' + this.h(() => this.actualizar()) + '"><span>↻</span> Hay una versión nueva de la app. Toca para actualizar.</button>';
     if (st.aviso) s += '<div class="aviso" role="status"><span>' + esc(st.aviso) + '</span>' + (st.deshacible && st.historial.length ? '<button data-c="' + this.h(v.deshacer) + '">Deshacer</button>' : '') + '<button class="x" aria-label="Cerrar aviso" data-c="' + this.h(() => this.setState({ aviso: '', resalte: '' })) + '">×</button></div>';
     if (st.verForm) {
@@ -961,6 +973,7 @@ const AYUDA = [
   [/^navb:Dinero/, 'Gastos de casa, tickets, gastos fijos y presupuesto. Se suma solo.'],
   [/^navb:Nosotros/, 'Puntos en familia, notas para el otro, consejos y tiempo propio.'],
   [/^navb:Ajustes/, 'Estación y fotos, correo, contraseña y tutorial.'],
+  [/^Hoy te toca|^Hoy ya no te queda|^Hoy estás en tregua/, 'Lo que te queda hoy. Toca para ir a tus tareas.'],
   [/^↻ Actualizar|^Actualizar$/, 'Trae al momento los cambios del otro y, si hay una versión nueva de la app, la carga.'],
   [/^↶ Deshacer|^Deshacer$/, 'Deshace el último cambio. Puedes deshacer varios seguidos.'],
   [/^\+ Añadir tarea/, 'Crea una tarea: de un día, de cada semana, de cada cierto tiempo o invisible.'],
