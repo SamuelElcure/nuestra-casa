@@ -65,16 +65,24 @@ function llave_(quien) { return hmac_(quien + ':' + (guardada_(quien) || 'provis
 function llaveCalendario_() { return hmac_('calendario').slice(0, 32); }
 function persona_(quien) { if (quien !== 'S' && quien !== 'P') throw new Error('Elige quién eres.'); return quien; }
 
+// Tras 5 intentos fallidos seguidos, esa persona queda bloqueada 15 minutos.
+const MAX_FALLOS = 5, BLOQUEO_S = 900;
+
 function entrar_(quien, clave) {
   persona_(quien);
+  const cache = CacheService.getScriptCache(), k = 'FALLOS_' + quien, fallos = Number(cache.get(k) || 0);
+  if (fallos >= MAX_FALLOS) throw new Error('Contraseña incorrecta demasiadas veces. Espera 15 minutos y vuelve a probar.');
   clave = String(clave || '').trim();
   const g = guardada_(quien);
-  if (g) {
-    const partes = g.split(':');
-    if (resumen_(partes[0], clave) !== partes[1]) throw new Error('Contraseña incorrecta.');
-  } else if (clave !== CODIGO_CASA) {
-    throw new Error('Contraseña incorrecta. Si es tu primera vez, usa el código de la casa.');
+  let ok;
+  if (g) { const partes = g.split(':'); ok = resumen_(partes[0], clave) === partes[1]; }
+  else ok = clave === CODIGO_CASA;
+  if (!ok) {
+    cache.put(k, String(fallos + 1), BLOQUEO_S);
+    Utilities.sleep(1000);
+    throw new Error(g ? 'Contraseña incorrecta.' : 'Contraseña incorrecta. Si es tu primera vez, usa el código de la casa.');
   }
+  cache.remove(k);
   return { t: llave_(quien), provisional: !g, cal: llaveCalendario_() };
 }
 
