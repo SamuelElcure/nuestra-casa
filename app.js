@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.12.1';
+const VERSION_APP = '1.12.2';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -618,7 +618,7 @@ const App = {
       ['hoy', () => q('.bote-mini'), 'Puntos en familia', 'El bote común de los dos. Cada tarea hecha suma puntos que luego cambian por un plan juntos.'],
       ['hoy', () => qt('.b2', 'Reservar mi tiempo'), 'Tu tiempo propio', 'Aparta un rato solo para ti, un día o cada semana. El reparto lo respeta.'],
       ['hoy', () => q('.franja'), 'El tiempo de cada uno hoy', 'Aquí se ve quién ha reservado su rato hoy.'],
-      ['hoy', () => q('.cab2'), 'Cambiar de día', 'Con las flechas ves ayer o mañana. «Hoy» te devuelve al día de hoy.'],
+      ['hoy', () => q('.dianav'), 'Cambiar de día', 'Aquí ves qué día estás mirando. Con «Anterior» y «Siguiente» ves las tareas de otro día (por ejemplo, para preparar mañana). «Volver a hoy» te trae de vuelta.'],
       ['hoy', () => miCol(), 'Tu columna', 'Lo que te toca hoy. Al lado está la de ' + o + '. Las tareas «juntos» salen en las dos.'],
       ['hoy', () => enMiCol('.seg'), 'Cómo lo haces hoy', '«Del tirón»: todo seguido. «A ratitos»: en pasos pequeños. «Poco tiempo»: lo esencial y lo demás a mañana. Lo eliges cada día.'],
       ['hoy', () => enMiCol('.b2.tregua'), 'Tregua', '¿Un día de mucho trabajo? Pulsa aquí: tus tareas no pasan a ' + o + ' y te esperan los días siguientes. Puedes escribirle tu propio mensaje.'],
@@ -734,7 +734,12 @@ const App = {
         + '<div class="fila"><button class="b1" style="background:#3f8f66" data-c="' + this.h(() => this.reservar()) + '">Reservar para ' + v.yoNombre + '</button><button class="b3" data-c="' + this.h(() => this.setState({ verEspacio: false })) + '">Cancelar</button></div></div>';
     }
     s += '<div class="franja"><b>Tiempo para cada uno hoy</b>' + (v.espaciosHoy.length ? v.espaciosHoy.map((e) => '<span class="pill" style="color:' + e.color + '">' + esc(e.texto) + (e.mio ? ' <button class="mini" aria-label="Quitar" data-c="' + this.h(e.quitar) + '">×</button>' : '') + '</span>').join('') : '<span>Hoy nadie ha reservado su rato.</span>') + '</div>';
-    s += '<div class="cab2"><div class="fila"><button class="b2 cuad" aria-label="Día anterior" data-c="' + this.h(() => this.setState({ fecha: this.mas(st.fecha, -1) })) + '">‹</button><button class="b2" data-c="' + this.h(() => this.setState({ fecha: hoyReal() })) + '">Hoy</button><button class="b2 cuad" aria-label="Día siguiente" data-c="' + this.h(() => this.setState({ fecha: this.mas(st.fecha, 1) })) + '">›</button></div><span class="sub">Toca «Pasar» si hoy le viene mejor al otro. Todo se puede deshacer.</span></div>';
+    const difDia = Math.round((this.d(st.fecha) - this.d(hoyReal())) / 864e5), relDia = difDia === 0 ? 'hoy' : difDia === 1 ? 'mañana' : difDia === -1 ? 'ayer' : '';
+    const nomDia = this.nombreDia(st.fecha); 
+    s += '<div class="dianav' + (difDia ? ' otro' : '') + '"><button class="b2" aria-label="Día anterior" data-c="' + this.h(() => this.setState({ fecha: this.mas(st.fecha, -1) })) + '">‹ Anterior</button>'
+      + '<div class="dianav-c"><small class="eti">' + (relDia ? 'Estás viendo ' + relDia : 'Estás viendo otro día') + '</small><b>' + nomDia.charAt(0).toUpperCase() + nomDia.slice(1) + '</b>'
+      + (difDia ? '<button class="b3 volverhoy" data-c="' + this.h(() => this.setState({ fecha: hoyReal() })) + '">Volver a hoy</button>' : '') + '</div>'
+      + '<button class="b2" aria-label="Día siguiente" data-c="' + this.h(() => this.setState({ fecha: this.mas(st.fecha, 1) })) + '">Siguiente ›</button></div>';
     s += '<div class="g2">' + v.diaCols.map((c) => {
       let x = '<div class="card"><div class="entre"><span class="persona" style="color:' + c.color + '">' + c.nombre + '</span><span class="sub fuerte">' + c.total + ' hoy</span></div>'
         + '<div class="seg" role="group" aria-label="Cómo lo hago hoy">' + c.modos.map((m) => '<button aria-pressed="' + m.activo + '" ' + (c.esYo ? '' : 'disabled ') + 'style="' + (m.activo ? 'color:' + c.color : '') + '" data-c="' + this.h(m.elegir) + '">' + m.n + '</button>').join('') + '</div>'
@@ -1075,7 +1080,9 @@ const AYUDA = [
   [/^Otro consejo/, 'Enseña otro consejo de corresponsabilidad.'],
   [/^Dejar una nota/, 'Escribe una nota cariñosa con letra a mano.'],
   [/^Hoy$|^Este mes$/, 'Vuelve a hoy.'],
-  [/^Día anterior|^Día siguiente|^Anterior|^Siguiente|^Mes anterior|^Mes siguiente/, 'Cambia de fecha.'],
+  [/^Día anterior|^Día siguiente/, 'Ves las tareas de otro día. Las de abajo cambian con el día elegido.'],
+  [/^Volver a hoy/, 'Vuelve a las tareas de hoy.'],
+  [/^Anterior|^Siguiente|^Mes anterior|^Mes siguiente/, 'Cambia de fecha.'],
   [/^✎ Editar/, 'Cambia el nombre, el tiempo, el día, cada cuánto o quién la hace. También puedes quitarla.'],
   [/^Quitar solo este día/, 'La quita solo de este día. Las demás semanas sigue igual.'],
   [/^Quitar de todas las semanas|^Quitar esta tarea/, 'La quita del todo. Se puede deshacer.'],
