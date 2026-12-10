@@ -28,7 +28,7 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
     if (p.ics) return ics_(p.ics);
-    if (p.api === 'estado') { verificar_(p.quien, p.t); return json_(estado_(Number(p.v || 0))); }
+    if (p.api === 'estado') { verificar_(p.quien, p.t); return json_(Object.assign(estado_(Number(p.v || 0)), social_(p.quien, p.p === '1'))); }
     if (p.api === 'foto') { verificar_(p.quien, p.t); return json_(foto_(p.id)); }
     return HtmlService.createHtmlOutput('<p style="font:18px system-ui;margin:40px">La app de la casa está aquí: <a href="' + URL_APP + '">' + URL_APP + '</a></p>').setTitle('Nuestra casa');
   } catch (err) { return json_({ error: err.message }); }
@@ -41,10 +41,30 @@ function doPost(e) {
     if (p.api === 'entrar') return json_(entrar_(b.quien, b.clave));
     verificar_(b.quien, b.t);
     if (p.api === 'clave') return json_(cambiarClave_(b.quien, b.nueva));
+    if (p.api === 'guino') return json_(guino_(b.quien, b.tipo));
     if (p.api === 'ops') return json_(aplicar_(b.ops || [], b.quien));
     if (p.api === 'subir') return json_(subir_(b.data, b.nombre, b.quien));
     throw new Error('Acción desconocida.');
   } catch (err) { return json_({ error: err.message }); }
+}
+
+/* ---------- Estar a la vez en la app y guiños (solo en memoria temporal, no se guarda historial) ---------- */
+
+const GUINOS = ['beso', 'corazon', 'sonrisa', 'abrazo'];
+
+function social_(quien, visible) {
+  const cache = CacheService.getScriptCache(), otro = quien === 'S' ? 'P' : 'S';
+  if (visible) cache.put('VISTO_' + quien, String(Date.now()), 90); else cache.remove('VISTO_' + quien);
+  const ts = Number(cache.get('VISTO_' + otro) || 0), g = cache.get('GUINO_' + quien);
+  if (g) cache.remove('GUINO_' + quien);
+  return { social: true, otroEnLinea: Date.now() - ts < 40000, guino: g ? JSON.parse(g) : null };
+}
+
+function guino_(quien, tipo) {
+  if (GUINOS.indexOf(tipo) < 0) throw new Error('Guiño desconocido.');
+  const otro = quien === 'S' ? 'P' : 'S';
+  CacheService.getScriptCache().put('GUINO_' + otro, JSON.stringify({ de: quien, tipo: tipo, ts: Date.now() }), 600);
+  return { ok: true };
 }
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

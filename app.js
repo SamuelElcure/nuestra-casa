@@ -3,10 +3,11 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.9.3';
+const VERSION_APP = '1.10.0';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
+const GUINOS = { beso: { e: '😘', art: 'un beso' }, corazon: { e: '❤️', art: 'un corazón' }, sonrisa: { e: '😊', art: 'una sonrisa' }, abrazo: { e: '🤗', art: 'un abrazo' } };
 const ptsDe = (min) => Math.max(1, Math.round(min / 5));
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
 const COL = { S: ['#edf2fb', '#2f5fb3'], P: ['#fcedf3', '#be185d'], J: ['#f1ecfb', '#6d28d9'] };
@@ -122,7 +123,9 @@ const Sync = {
   async consultar() {
     if (this.enviando || this.pendientes.length) return this.enviar();
     try {
-      const j = await this.llamar({ api: 'estado', quien: App.yo, t: App.token, v: this.v });
+      const visible = !((this.almacen || {}).ajustes && this.almacen.ajustes.ocultarme && this.almacen.ajustes.ocultarme[App.yo]);
+      const j = await this.llamar({ api: 'estado', quien: App.yo, t: App.token, v: this.v, p: visible ? '1' : '0' });
+      App.social(j);
       this.sinConexion = false; if (this.errorServidor) { this.errorServidor = ''; App.render(); }
       if (j.igual) return;
       if (!j.estado || !j.estado.tpl) { this.almacen = aAlmacen(semilla()); this.pendientes = diferencias({}, this.almacen, [], []); this.guardarLocal(); App.render(); return this.enviar(); }
@@ -499,6 +502,26 @@ const App = {
       + '<button class="b1" data-c="' + this.h(() => this.entrar()) + '">Entrar</button>'
       + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '') + '</div></div>';
   },
+  social(j) {
+    if (!j || !j.social) return;
+    const antes = this.U.otroEnLinea;
+    this.U.socialActivo = true; this.U.otroEnLinea = !!j.otroEnLinea;
+    if (j.guino) this.mostrarGuino(j.guino);
+    if (antes !== this.U.otroEnLinea) this.render();
+  },
+  async mandarGuino(tipo) {
+    const G = GUINOS[tipo], otro = this.yo === 'S' ? 'P' : 'S';
+    this.U.guinoEnviado = Date.now();
+    try { await Sync.llamar({ api: 'guino' }, { quien: this.yo, t: this.token, tipo: tipo }); this.info('Le has mandado ' + G.art + ' a ' + NOM[otro] + ' ' + G.e); }
+    catch (e) { this.info('No se ha podido mandar el guiño. Prueba en un momento.'); }
+  },
+  mostrarGuino(g) {
+    const G = GUINOS[g.tipo]; if (!G) return;
+    const d = document.createElement('div'); d.className = 'guino-grande'; d.setAttribute('role', 'status');
+    d.innerHTML = '<span class="guino-e">' + G.e + '</span><span>' + esc(NOM[g.de]) + ' te manda ' + G.art + '</span>';
+    document.body.appendChild(d); setTimeout(() => d.classList.add('fuera'), 3200); setTimeout(() => d.remove(), 4000);
+    try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) { /* nada */ }
+  },
   async versionPublicada() {
     try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); const j = await r.json(); return j.v; } catch (e) { return null; }
   },
@@ -661,6 +684,8 @@ const App = {
     let s = '<div class="cab"><div><p class="sub fuerte">' + v.t.nombre + ' · ' + v.fechaCorta + (Sync.errorServidor ? ' · <span class="offline">el servidor dice: ' + esc(Sync.errorServidor) + ' Prueba ↻ Actualizar.</span>' : Sync.sinConexion ? ' · <span class="offline">sin conexión a internet: se guardará al volver</span>' : Sync.pendientes.length ? ' · guardando…' : '') + '</p><h1>' + esc(v.tituloPantalla) + '</h1></div>'
       + '<div class="fila"><button class="b2" aria-label="Actualizar" data-c="' + this.h(() => this.actualizar()) + '">↻ Actualizar</button><button class="b2" ' + (v.sinHistorial ? 'disabled' : '') + ' data-c="' + this.h(v.deshacer) + '">↶ Deshacer</button><button class="b1" data-c="' + this.h(() => this.setState({ verForm: true, verEspacio: false, fSeccion: st.pantalla === 'cuidado' ? 'cada' : 'dia' })) + '">+ Añadir tarea</button></div></div>';
     s = '<button class="mihoy' + (v.miHoy.vacio ? ' libre' : '') + (v.miHoy.tregua ? ' tregua' : '') + '" data-c="' + this.h(v.miHoy.ir) + '"><span class="flex1">' + esc(v.miHoy.texto) + '</span><span aria-hidden="true">→</span></button>' + s;
+    const ocultoYo = !!(st.ajustes && st.ajustes.ocultarme && st.ajustes.ocultarme[this.yo]);
+    if (this.U.socialActivo && this.U.otroEnLinea && !ocultoYo) s += '<div class="presencia"><span class="verde" aria-hidden="true"></span><span class="flex1"><b>' + v.otroNombre + '</b> está en la app ahora</span>' + Object.keys(GUINOS).map((k) => '<button class="guino" aria-label="Mandar ' + GUINOS[k].art + '" data-c="' + this.h(() => this.mandarGuino(k)) + '">' + GUINOS[k].e + '</button>').join('') + '</div>';
     if (this.U.versionNueva) s += '<button class="notabanner version" data-c="' + this.h(() => this.actualizar()) + '"><span>↻</span> Hay una versión nueva de la app. Toca para actualizar.</button>';
     if (st.aviso) s += '<div class="aviso" role="status"><span>' + esc(st.aviso) + '</span>' + (st.deshacible && st.historial.length ? '<button data-c="' + this.h(v.deshacer) + '">Deshacer</button>' : '') + '<button class="x" aria-label="Cerrar aviso" data-c="' + this.h(() => this.setState({ aviso: '', resalte: '' })) + '">×</button></div>';
     if (st.verForm) {
@@ -944,6 +969,8 @@ const App = {
     s += '<div class="card"><h2>Avisos por correo</h2><p class="sub">Las notas siempre llegan a la app. Si quieres, también te llegan al correo.</p><div class="form"><label class="lab w2">Mi correo<input class="inp" type="email" autocomplete="email" value="' + esc(aj.correo[this.yo] || '') + '" data-ch="' + this.h((e) => { const a = clon(aj); a.correo[this.yo] = e.target.value.trim(); this.setState({ ajustes: a, aviso: 'Correo guardado.', deshacible: false }); }) + '"></label>'
       + '<label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (aj.avisoCorreo[this.yo] ? 'checked' : '') + ' data-ch="' + this.h(() => { const a = clon(aj); a.avisoCorreo[this.yo] = !a.avisoCorreo[this.yo]; this.setState({ ajustes: a }); }) + '"> Avisarme también por correo</label></div></div>';
     s += '<div class="card"><h2>Instalar en el móvil</h2><span><b>iPhone:</b> abre esta página en Safari, toca Compartir y luego «Añadir a pantalla de inicio».</span><span><b>Android:</b> en Chrome, toca el menú ⋮ y «Instalar aplicación».</span><small class="sub">Versión ' + VERSION_APP + '. Las actualizaciones llegan solas al abrirla.</small></div>';
+    const ocu = !!(st.ajustes && st.ajustes.ocultarme && st.ajustes.ocultarme[this.yo]);
+    s += '<div class="card"><h2>Estar a la vez en la app</h2><span>Cuando los dos tienen la app abierta, sale un punto verde y pueden mandarse un guiño. No se guarda cuándo entra cada uno.</span><label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (ocu ? '' : 'checked') + ' data-ch="' + this.h(() => { const a = clon(st.ajustes || {}); a.ocultarme = Object.assign({}, a.ocultarme || {}); a.ocultarme[this.yo] = !ocu; this.setState({ ajustes: a, aviso: ocu ? 'Ahora se ve cuando estás en la app.' : 'Ya no se ve cuando estás en la app.', deshacible: false }); setTimeout(() => Sync.consultar(), 300); }) + '"> Mostrar que estoy en la app</label></div>';
     s += '<div class="card"><h2>Tutorial</h2><span>Un recorrido rápido por cada parte de la app.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => { this.U.tutorial = 0; this.U.pantalla = 'hoy'; window.scrollTo(0, 0); this.render(); }) + '">Ver el tutorial</button></div>';
     s += '<div class="card"><h2>Mi contraseña</h2><span>Cada uno tiene la suya. Si la cambias, tendrás que volver a entrar en tus otros dispositivos.</span>' + (this.U.verClave ? this.camposClave() : '<button class="b2" style="align-self:flex-start" data-c="' + this.h(() => { this.U.verClave = true; this.U.claveError = ''; this.render(); }) + '">Cambiar mi contraseña</button>') + '</div>';
     s += '<div class="card"><h2>Sesión</h2><span>Estás como <b>' + v.yoNombre + '</b>.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => this.salir()) + '">Salir o cambiar de persona</button></div>';
@@ -975,6 +1002,8 @@ const AYUDA = [
   [/^navb:Nosotros/, 'Puntos en familia, notas para el otro, consejos y tiempo propio.'],
   [/^navb:Ajustes/, 'Estación y fotos, correo, contraseña y tutorial.'],
   [/^Hoy te toca|^Hoy ya no te queda|^Hoy estás en tregua/, 'Lo que te queda hoy. Toca para ir a tus tareas.'],
+  [/^Mandar /, 'Le llega un guiño al momento, mientras los dos están en la app.'],
+  [/Mostrar que estoy en la app/, 'Si lo quitas, el otro no verá el punto verde cuando estés dentro.'],
   [/^↻ Actualizar|^Actualizar$/, 'Trae al momento los cambios del otro y, si hay una versión nueva de la app, la carga.'],
   [/^↶ Deshacer|^Deshacer$/, 'Deshace el último cambio. Puedes deshacer varios seguidos.'],
   [/^\+ Añadir tarea/, 'Crea una tarea: de un día, de cada semana, de cada cierto tiempo o invisible.'],
@@ -1071,7 +1100,7 @@ function arrancar() {
   App.render();
   if (App.token) { Sync.consultar(); if (Sync.pendientes.length) Sync.enviar(); }
   App.comprobarVersion(); setInterval(() => { if (document.visibilityState === 'visible') App.comprobarVersion(); }, 5 * 60000);
-  setInterval(() => { if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') Sync.consultar(); }, 15000);
+  let vuelta = 0; setInterval(() => { vuelta++; if (App.token && !App.U.ponerClave && document.visibilityState === 'visible' && (App.U.otroEnLinea || vuelta % 3 === 0)) Sync.consultar(); }, 5000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') App.comprobarVersion(); if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') { if (App.U.fecha !== hoyReal() && App.U.pantalla === 'hoy') App.U.fecha = hoyReal(); Sync.consultar(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
