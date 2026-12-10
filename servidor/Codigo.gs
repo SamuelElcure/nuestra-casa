@@ -1,0 +1,171 @@
+/**
+ * NUESTRA CASA · servidor de la app de Samuel y Patricia
+ *
+ * La app vive en GitHub Pages y habla con este script:
+ *   GET  ?api=hola&c=CÓDIGO                → comprueba el código
+ *   GET  ?api=estado&c=CÓDIGO&v=N          → datos de la casa (o {igual:true} si no han cambiado)
+ *   POST ?api=ops   {c, quien, ops:[...]}  → guarda cambios (cada op: {p:[ruta], v:valor|null})
+ *   POST ?api=subir {c, quien, nombre, data} → guarda una foto en Drive y devuelve su id
+ *   GET  ?api=foto&c=CÓDIGO&id=ID          → devuelve la foto
+ *   GET  ?ics=CÓDIGO                       → calendario para suscribirse (Apple / Google)
+ *
+ * Los datos se guardan en un archivo JSON de la carpeta «Nuestra casa · fotos» de Drive.
+ * Implementación: Aplicación web · Ejecutar como: Yo · Acceso: Cualquier usuario.
+ */
+
+const CODIGO_CASA = 'PON_AQUI_EL_CODIGO';
+const URL_APP = 'https://samuelelcure.github.io/nuestra-casa/';
+const TZ = 'Atlantic/Canary';
+const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
+
+/* ---------- Entrada ---------- */
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  try {
+    if (p.ics) return ics_(p.ics);
+    if (p.api === 'hola') { comprobar_(p.c); return json_({ ok: true }); }
+    if (p.api === 'estado') { comprobar_(p.c); return json_(estado_(Number(p.v || 0))); }
+    if (p.api === 'foto') { comprobar_(p.c); return json_(foto_(p.id)); }
+    return HtmlService.createHtmlOutput('<p style="font:18px system-ui;margin:40px">La app de la casa está aquí: <a href="' + URL_APP + '">' + URL_APP + '</a></p>').setTitle('Nuestra casa');
+  } catch (err) { return json_({ error: err.message }); }
+}
+
+function doPost(e) {
+  const p = (e && e.parameter) || {};
+  try {
+    const b = JSON.parse((e.postData && e.postData.contents) || '{}');
+    comprobar_(b.c);
+    if (p.api === 'ops') return json_(aplicar_(b.ops || [], b.quien));
+    if (p.api === 'subir') return json_(subir_(b.data, b.nombre, b.quien));
+    throw new Error('Acción desconocida.');
+  } catch (err) { return json_({ error: err.message }); }
+}
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function comprobar_(c) { if (String(c || '').trim() !== CODIGO_CASA) throw new Error('El código de casa no es correcto.'); }
+function props_() { return PropertiesService.getScriptProperties(); }
+
+function conBloqueo_(fn) {
+  const l = LockService.getScriptLock();
+  l.waitLock(20000);
+  try { return fn(); } finally { l.releaseLock(); }
+}
+
+function carpeta_() {
+  const id = props_().getProperty('CARPETA_FOTOS');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  const c = DriveApp.createFolder('Nuestra casa · fotos');
+  props_().setProperty('CARPETA_FOTOS', c.getId());
+  return c;
+}
+
+/* ---------- Datos ---------- */
+
+function archivo_() {
+  const id = props_().getProperty('ARCHIVO_DATOS');
+  if (id) { try { return DriveApp.getFileById(id); } catch (e) {} }
+  const f = carpeta_().createFile('Nuestra casa · datos.json', JSON.stringify({ v: 0, estado: null }), 'application/json');
+  props_().setProperty('ARCHIVO_DATOS', f.getId());
+  return f;
+}
+
+function leer_() { return JSON.parse(archivo_().getBlob().getDataAsString() || '{"v":0,"estado":null}'); }
+
+function estado_(v) {
+  const actual = Number(props_().getProperty('VERSION') || 0);
+  if (v && v === actual) return { v: actual, igual: true };
+  const d = leer_();
+  return { v: d.v, estado: d.estado };
+}
+
+function aplicar_(ops, quien) {
+  return conBloqueo_(function () {
+    const d = leer_(), est = d.estado || {}, nuevas = [];
+    ops.forEach(function (op) {
+      if (!op || !Array.isArray(op.p) || !op.p.length) return;
+      if (op.p[0] === 'notas' && op.p.length === 2 && op.v && !(est.notas && est.notas[op.p[1]])) nuevas.push(op.v);
+      let o = est;
+      for (let i = 0; i < op.p.length - 1; i++) {
+        const k = String(op.p[i]);
+        if (!o[k] || typeof o[k] !== 'object' || Array.isArray(o[k])) o[k] = {};
+        o = o[k];
+      }
+      const k = String(op.p[op.p.length - 1]);
+      if (op.v === null || op.v === undefined) delete o[k]; else o[k] = op.v;
+    });
+    d.v = Number(d.v || 0) + 1; d.estado = est;
+    archivo_().setContent(JSON.stringify(d));
+    props_().setProperty('VERSION', String(d.v));
+    nuevas.forEach(function (n) { try { avisarNota_(n, est); } catch (e) { console.warn(e); } });
+    return { v: d.v, estado: est };
+  });
+}
+
+/* ---------- Fotos ---------- */
+
+function subir_(data, nombre, quien) {
+  const m = String(data || '').match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
+  if (!m) throw new Error('El archivo no es una imagen.');
+  const hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const limpio = String(nombre || 'foto').replace(/[^a-z0-9-]/gi, '').slice(0, 30);
+  const f = carpeta_().createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], hoy + '-' + limpio + '-' + (NOM[quien] || '') + '.jpg'));
+  return { id: f.getId() };
+}
+
+function foto_(id) {
+  const f = DriveApp.getFileById(String(id));
+  if (f.getParents().next().getId() !== carpeta_().getId()) throw new Error('Esa foto no es de la casa.');
+  const b = f.getBlob();
+  return { data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
+}
+
+/* ---------- Notas por correo (si la persona lo ha activado) ---------- */
+
+function avisarNota_(n, est) {
+  const aj = est.ajustes || {}, correo = aj.correo && aj.correo[n.para], quiere = aj.avisoCorreo && aj.avisoCorreo[n.para];
+  if (!correo || !quiere) return;
+  const papel = ['#fbeef3', '#e9eef8', '#fff4d6'][n.papel || 0];
+  const asunto = n.tipo === 'mano' ? NOM[n.de] + ' te pide una mano' : 'Una nota de ' + NOM[n.de] + ' ♥';
+  const texto = String(n.texto || '').replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; });
+  MailApp.sendEmail({ to: correo, subject: asunto, body: n.texto + '\n\n— ' + NOM[n.de] + '\n\n' + URL_APP,
+    htmlBody: '<div style="max-width:480px;margin:20px auto;padding:24px;background:' + papel + ';border-radius:8px;font:26px/1.3 \'Caveat\',\'Bradley Hand\',\'Segoe Print\',cursive;color:#1c2433">' + texto + '<div style="font-size:19px;color:#4a5468;margin-top:14px">' + NOM[n.de] + ' · para ' + NOM[n.para] + '</div></div><p style="text-align:center;font:14px system-ui"><a href="' + URL_APP + '">Abrir Nuestra casa</a></p>' });
+}
+
+/* ---------- Calendario para suscribirse ---------- */
+
+function ics_(c) {
+  comprobar_(c);
+  const est = leer_().estado || {};
+  const lista = function (m) { return Object.keys(m || {}).map(function (k) { return m[k]; }); };
+  const tpl = lista(est.tpl), extras = lista(est.extras), espacios = lista(est.espacios), ov = est.ov || {}, ocultas = est.ocultas || {};
+  const hoy = new Date(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd') + 'T12:00:00Z');
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nuestra casa//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Nuestra casa', 'X-WR-TIMEZONE:' + TZ, 'REFRESH-INTERVAL;VALUE=DURATION:PT4H', 'X-PUBLISHED-TTL:PT4H'];
+  const sello = Utilities.formatDate(new Date(), 'UTC', "yyyyMMdd'T'HHmmss'Z'");
+  const escIcs = function (s) { return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); };
+  for (let i = -7; i < 63; i++) {
+    const d = new Date(hoy.getTime() + i * 864e5), s = Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd'), dow = (d.getUTCDay() + 6) % 7;
+    const lun = new Date(d.getTime() - dow * 864e5), sem = Math.round((lun.getTime() - Date.UTC(2024, 0, 1, 12)) / (7 * 864e5));
+    const del = tpl.filter(function (t) { return t.dow === dow && sem % (t.cada || 1) === 0 && !ocultas[s + '|' + t.id]; }).map(function (t) { return { n: t.n, q: ov[s + '|' + t.id] || t.quien }; })
+      .concat(extras.filter(function (x) { return x.fecha === s; }).map(function (x) { return { n: x.n, q: ov['x' + x.id] || x.quien }; }));
+    const f = s.replace(/-/g, ''), fin = Utilities.formatDate(new Date(d.getTime() + 864e5), 'UTC', 'yyyyMMdd');
+    ['S', 'P'].forEach(function (q) {
+      const ts = del.filter(function (t) { return t.q === q || t.q === 'J'; }).map(function (t) { return t.n + (t.q === 'J' ? ' (juntos)' : ''); });
+      if (!ts.length) return;
+      L.push('BEGIN:VEVENT', 'UID:casa-' + f + '-' + q + '@nuestra-casa', 'DTSTAMP:' + sello, 'DTSTART;VALUE=DATE:' + f, 'DTEND;VALUE=DATE:' + fin, 'SUMMARY:' + escIcs(NOM[q] + ': ' + ts.join(', ')), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+    });
+    espacios.filter(function (e) { return e.fecha ? e.fecha === s : e.dow === dow; }).forEach(function (e) {
+      L.push('BEGIN:VEVENT', 'UID:casa-esp-' + e.id + '-' + f + '@nuestra-casa', 'DTSTAMP:' + sello, 'DTSTART;TZID=' + TZ + ':' + f + 'T' + e.desde.replace(':', '') + '00', 'DTEND;TZID=' + TZ + ':' + f + 'T' + e.hasta.replace(':', '') + '00', 'SUMMARY:' + escIcs('Tiempo de ' + NOM[e.quien]), 'END:VEVENT');
+    });
+  }
+  L.push('END:VCALENDAR');
+  return ContentService.createTextOutput(L.join('\r\n')).setMimeType(ContentService.MimeType.ICAL);
+}
+
+/* ---------- Para autorizar los permisos una vez desde el editor ---------- */
+
+function autorizar() {
+  archivo_();
+  console.log('Carpeta: ' + carpeta_().getUrl());
+  console.log('Cuota de correo restante hoy: ' + MailApp.getRemainingDailyQuota());
+}
