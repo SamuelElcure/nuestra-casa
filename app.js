@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.0.1';
+const VERSION_APP = '1.0.2';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas'];
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
@@ -117,7 +117,7 @@ const Sync = {
   async consultar() {
     if (this.enviando || this.pendientes.length) return this.enviar();
     try {
-      const j = await this.llamar({ api: 'estado', c: App.codigo, v: this.v });
+      const j = await this.llamar({ api: 'estado', casa: App.codigo, v: this.v });
       this.sinConexion = false;
       if (j.igual) return;
       if (!j.estado || !j.v) { this.almacen = aAlmacen(semilla()); this.pendientes = diferencias({}, this.almacen, [], []); this.guardarLocal(); return this.enviar(); }
@@ -133,7 +133,7 @@ const Fotos = {
     if (!id) return '';
     if (this.cache[id]) return this.cache[id];
     try { const l = localStorage.getItem('casa.foto.' + id); if (l) { this.cache[id] = l; return l; } } catch (e) { /* nada */ }
-    if (!this.pedidas[id]) { this.pedidas[id] = true; Sync.llamar({ api: 'foto', c: App.codigo, id: id }).then((j) => { this.cache[id] = j.data; try { localStorage.setItem('casa.foto.' + id, j.data); } catch (e) { /* llena */ } App.render(); }).catch(() => { this.pedidas[id] = false; }); }
+    if (!this.pedidas[id]) { this.pedidas[id] = true; Sync.llamar({ api: 'foto', casa: App.codigo, id: id }).then((j) => { this.cache[id] = j.data; try { localStorage.setItem('casa.foto.' + id, j.data); } catch (e) { /* llena */ } App.render(); }).catch(() => { this.pedidas[id] = false; }); }
     return '';
   },
   comprimir(file, max) {
@@ -420,7 +420,7 @@ const App = {
     if (!yo) { this.U.loginError = 'Elige quién eres.'; return this.render(); }
     if (!c) { this.U.loginError = 'Escribe el código de la casa.'; return this.render(); }
     this.U.loginError = 'Comprobando…'; this.render();
-    try { await Sync.llamar({ api: 'hola', c: c }); } catch (e) { this.U.loginError = e.message.indexOf('código') >= 0 ? 'El código no es correcto.' : 'No hay conexión con la casa. Prueba en un momento.'; return this.render(); }
+    try { await Sync.llamar({ api: 'hola', casa: c }); } catch (e) { this.U.loginError = e.message.indexOf('código') >= 0 ? 'El código no es correcto.' : 'No hay conexión con la casa. Prueba en un momento.'; return this.render(); }
     this.codigo = c; this.yo = yo; this.U.loginError = '';
     localStorage.setItem('casa.codigo', c); localStorage.setItem('casa.yo', yo);
     this.render(); Sync.consultar();

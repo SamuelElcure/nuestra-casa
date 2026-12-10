@@ -2,11 +2,11 @@
  * NUESTRA CASA · servidor de la app de Samuel y Patricia
  *
  * La app vive en GitHub Pages y habla con este script:
- *   GET  ?api=hola&c=CÓDIGO                → comprueba el código
- *   GET  ?api=estado&c=CÓDIGO&v=N          → datos de la casa (o {igual:true} si no han cambiado)
+ *   GET  ?api=hola&casa=CÓDIGO               → comprueba el código
+ *   GET  ?api=estado&casa=CÓDIGO&v=N          → datos de la casa (o {igual:true} si no han cambiado)
  *   POST ?api=ops   {c, quien, ops:[...]}  → guarda cambios (cada op: {p:[ruta], v:valor|null})
  *   POST ?api=subir {c, quien, nombre, data} → guarda una foto en Drive y devuelve su id
- *   GET  ?api=foto&c=CÓDIGO&id=ID          → devuelve la foto
+ *   GET  ?api=foto&casa=CÓDIGO&id=ID          → devuelve la foto
  *   GET  ?ics=CÓDIGO                       → calendario para suscribirse (Apple / Google)
  *
  * Los datos se guardan en un archivo JSON de la carpeta «Nuestra casa · fotos» de Drive.
@@ -24,9 +24,9 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
     if (p.ics) return ics_(p.ics);
-    if (p.api === 'hola') { comprobar_(p.c); return json_({ ok: true }); }
-    if (p.api === 'estado') { comprobar_(p.c); return json_(estado_(Number(p.v || 0))); }
-    if (p.api === 'foto') { comprobar_(p.c); return json_(foto_(p.id)); }
+    if (p.api === 'hola') { comprobar_(p.casa); return json_({ ok: true }); }
+    if (p.api === 'estado') { comprobar_(p.casa); return json_(estado_(Number(p.v || 0))); }
+    if (p.api === 'foto') { comprobar_(p.casa); return json_(foto_(p.id)); }
     return HtmlService.createHtmlOutput('<p style="font:18px system-ui;margin:40px">La app de la casa está aquí: <a href="' + URL_APP + '">' + URL_APP + '</a></p>').setTitle('Nuestra casa');
   } catch (err) { return json_({ error: err.message }); }
 }
