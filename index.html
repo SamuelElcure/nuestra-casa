@@ -59,7 +59,8 @@ small{font-size:12px}
 .g2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.g7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:start}
+.g7{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(128px,1fr);gap:8px;align-items:start;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain;padding-bottom:4px;scrollbar-width:thin}
+.g7>.dia{scroll-snap-align:start}
 .gm{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .entre{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -138,12 +139,15 @@ small{font-size:12px}
 .eti{font-weight:800;color:var(--mute)}.grande{font-size:17px}
 .dia{background:#fff;border:1px solid #e2e7f1;border-radius:16px;padding:10px 8px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .dia.hoy{border:2px solid var(--main)}
-.diacab{display:flex;justify-content:space-between;align-items:baseline;border:0;background:none;padding:0}
+.diacab{display:flex;justify-content:space-between;align-items:baseline;gap:6px;border:0;background:none;padding:0;min-width:0;width:100%}
+.diacab b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.diacab .num{flex:none}
 .diacab .num{font-weight:800;font-size:20px;color:var(--main)}
 .tag{font-weight:700;color:#9d3a5e;min-height:15px;font-size:11px}
 .per{font-weight:800;font-size:11px}
 .chip{display:flex;gap:4px;width:100%;padding:6px 7px;border-radius:10px;border:0;text-align:left;font-weight:700;font-size:12px;line-height:1.2}
-.chip span{flex:1}
+.chip span{flex:1;min-width:0;overflow-wrap:anywhere}
+.chip small{flex:none;white-space:nowrap}
 .espchip{padding:5px 7px;border-radius:10px;background:#eaf6ef;font-weight:800;font-size:11px}
 .mesc{gap:6px}
 .cabm span{text-align:center;font-weight:800;font-size:13px;color:var(--mute)}
@@ -209,7 +213,7 @@ small{font-size:12px}
 .tuto-flecha{position:absolute;width:16px;height:16px;background:#fff;transform:rotate(45deg);display:none}
 .tuto-flecha.arriba{top:-7px}.tuto-flecha.abajo{bottom:-7px}
 /* móvil */
-@media (max-width: 820px){
+@media (max-width: 820px), (max-height: 500px){
   #app{flex-direction:column}
   .nav{order:2;position:fixed;bottom:0;left:0;right:0;top:auto;height:auto;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:2px;z-index:10;box-shadow:0 -2px 12px rgba(28,36,51,.08);background:#fff}
   .navlogo,.navyo{display:none}
@@ -218,10 +222,11 @@ small{font-size:12px}
   .navb .ico{width:52px;height:30px;border-radius:999px;background:transparent;color:inherit;transition:background .2s}
   .navb[aria-current=page] .ico{background:var(--soft);color:var(--main)}
   .navt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-  .main{padding:16px 14px calc(96px + env(safe-area-inset-bottom))}
+  .main{padding:16px calc(14px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
   h1{font-size:27px}
   .card{padding:16px;border-radius:18px}
-  .g2,.g3,.g7{grid-template-columns:minmax(0,1fr)}
+  .g2,.g3{grid-template-columns:minmax(0,1fr)}
+  .g7{grid-auto-columns:minmax(168px,1fr)}
   .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .gm{gap:3px}
   .mcell{min-height:52px;padding:4px}
@@ -230,11 +235,24 @@ small{font-size:12px}
   .kpi>b{font-size:22px}
   #ayuda{bottom:calc(76px + env(safe-area-inset-bottom))}
 }
+/* móvil en vertical: la semana en una columna */
+@media (max-width: 600px){
+  .g7{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);overflow:visible}
+}
+/* móvil en horizontal: barra inferior más baja y respetando la muesca */
+@media (max-height: 500px){
+  .nav{padding:4px calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left))}
+  .navb{flex-direction:row;min-height:44px;gap:6px;padding:4px 0;font-size:12px}
+  .navb .ico{width:40px;height:28px}
+  .main{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+  #ayuda{bottom:calc(58px + env(safe-area-inset-bottom))}
+  h1{font-size:24px}
+}
 </style>
 </head>
 <body>
 <div id="app"><div class="cargando">Abriendo la casa…</div></div>
 <noscript>Esta app necesita JavaScript.</noscript>
-<script src="app.js?v=1.12.0"></script>
+<script src="app.js?v=1.12.1"></script>
 </body>
 </html>

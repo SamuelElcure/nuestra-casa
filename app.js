@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.12.0';
+const VERSION_APP = '1.12.1';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -504,7 +504,10 @@ const App = {
     const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', v.t.bg);
     const P = v.st.pantalla;
     const cuerpo = P === 'hoy' ? this.vHoy(v) : P === 'cal' ? this.vCal(v) : P === 'cuidado' ? this.vCuidado(v) : P === 'dinero' ? this.vDinero(v) : P === 'nosotros' ? this.vNosotros(v) : this.vAjustes(v);
+    const g7v = raiz.querySelector('.g7'); const desliz = g7v ? g7v.scrollLeft : null;
     raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>' + (this.U.tutorial >= 0 ? this.vTutorial() : '') + (this.U.ed ? this.vEditor() : '') + (this.U.treguaEd ? this.vTreguaEd() : '');
+    const g7 = raiz.querySelector('.g7');
+    if (g7 && g7.scrollWidth > g7.clientWidth + 4) { if (desliz !== null) g7.scrollLeft = desliz; else { const hoy = g7.querySelector('.dia.hoy'); if (hoy) g7.scrollLeft = Math.max(0, hoy.getBoundingClientRect().left - g7.getBoundingClientRect().left - 8); } }
     if (this.U.tutorial >= 0) { const t = this.U.tutorial; requestAnimationFrame(() => { this.colocarTutorial(this._tutoUltimo !== t); this._tutoUltimo = t; setTimeout(() => this.colocarTutorial(false), 350); }); }
   },
   vLogin() {
