@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.9.1';
+const VERSION_APP = '1.9.2';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -98,10 +98,11 @@ const Sync = {
     if (API.indexOf('http') !== 0) throw new Error('Falta la dirección del servidor.');
     const url = API + '?' + new URLSearchParams(params).toString();
     const r = cuerpo ? await fetch(url, { method: 'POST', body: JSON.stringify(cuerpo), redirect: 'follow' }) : await fetch(url, { redirect: 'follow' });
-    const j = await r.json();
-    if (j.error) { if (j.error.indexOf('Sesión caducada') === 0) App.caducada(); throw new Error(j.error); }
+    let j; try { j = await r.json(); } catch (e) { const err = new Error('El servidor no ha respondido bien.'); err.servidor = true; throw err; }
+    if (j.error) { if (j.error.indexOf('Sesión caducada') === 0) App.caducada(); const err = new Error(j.error); err.servidor = true; throw err; }
     return j;
   },
+  fallo(e) { this.sinConexion = !e.servidor; this.errorServidor = e.servidor ? e.message : ''; if (e.servidor) App.comprobarVersion(); App.render(); },
   guardarLocal() { try { localStorage.setItem('casa.almacen', JSON.stringify({ v: this.v, almacen: this.almacen, pendientes: this.pendientes })); } catch (e) { /* sin espacio */ } },
   cargarLocal() { try { const j = JSON.parse(localStorage.getItem('casa.almacen') || 'null'); if (j) { this.v = j.v; this.almacen = j.almacen; this.pendientes = j.pendientes || []; } } catch (e) { /* nada */ } },
   encolar(ops) { if (!ops.length) return; aplicarOps(this.almacen, ops); this.pendientes = this.pendientes.concat(ops); this.guardarLocal(); this.enviar(); },
@@ -113,8 +114,8 @@ const Sync = {
       const j = await this.llamar({ api: 'ops' }, { quien: App.yo, t: App.token, ops: lote });
       this.pendientes = this.pendientes.slice(lote.length);
       this.v = j.v; this.almacen = aplicarOps(j.estado, this.pendientes);
-      this.sinConexion = false; this.guardarLocal(); App.desdeServidor();
-    } catch (e) { this.sinConexion = true; App.render(); setTimeout(() => { this.enviando = false; this.enviar(); }, 8000); return; }
+      this.sinConexion = false; this.errorServidor = ''; this.guardarLocal(); App.desdeServidor();
+    } catch (e) { this.fallo(e); setTimeout(() => { this.enviando = false; this.enviar(); }, 8000); return; }
     this.enviando = false;
     if (this.pendientes.length) this.enviar();
   },
@@ -122,11 +123,11 @@ const Sync = {
     if (this.enviando || this.pendientes.length) return this.enviar();
     try {
       const j = await this.llamar({ api: 'estado', quien: App.yo, t: App.token, v: this.v });
-      this.sinConexion = false;
+      this.sinConexion = false; if (this.errorServidor) { this.errorServidor = ''; App.render(); }
       if (j.igual) return;
       if (!j.estado || !j.estado.tpl) { this.almacen = aAlmacen(semilla()); this.pendientes = diferencias({}, this.almacen, [], []); this.guardarLocal(); App.render(); return this.enviar(); }
       this.v = j.v; this.almacen = j.estado; this.guardarLocal(); App.desdeServidor();
-    } catch (e) { this.sinConexion = true; App.render(); }
+    } catch (e) { this.fallo(e); }
   }
 };
 
@@ -657,7 +658,7 @@ const App = {
   },
   vCabecera(v) {
     const st = v.st;
-    let s = '<div class="cab"><div><p class="sub fuerte">' + v.t.nombre + ' · ' + v.fechaCorta + (Sync.sinConexion ? ' · <span class="offline">sin conexión, se guardará al volver</span>' : Sync.pendientes.length ? ' · guardando…' : '') + '</p><h1>' + esc(v.tituloPantalla) + '</h1></div>'
+    let s = '<div class="cab"><div><p class="sub fuerte">' + v.t.nombre + ' · ' + v.fechaCorta + (Sync.errorServidor ? ' · <span class="offline">el servidor dice: ' + esc(Sync.errorServidor) + ' Prueba ↻ Actualizar.</span>' : Sync.sinConexion ? ' · <span class="offline">sin conexión a internet: se guardará al volver</span>' : Sync.pendientes.length ? ' · guardando…' : '') + '</p><h1>' + esc(v.tituloPantalla) + '</h1></div>'
       + '<div class="fila"><button class="b2" aria-label="Actualizar" data-c="' + this.h(() => this.actualizar()) + '">↻ Actualizar</button><button class="b2" ' + (v.sinHistorial ? 'disabled' : '') + ' data-c="' + this.h(v.deshacer) + '">↶ Deshacer</button><button class="b1" data-c="' + this.h(() => this.setState({ verForm: true, verEspacio: false, fSeccion: st.pantalla === 'cuidado' ? 'cada' : 'dia' })) + '">+ Añadir tarea</button></div></div>';
     s = '<button class="mihoy' + (v.miHoy.vacio ? ' libre' : '') + (v.miHoy.tregua ? ' tregua' : '') + '" data-c="' + this.h(v.miHoy.ir) + '"><span class="flex1">' + esc(v.miHoy.texto) + '</span><span aria-hidden="true">→</span></button>' + s;
     if (this.U.versionNueva) s += '<button class="notabanner version" data-c="' + this.h(() => this.actualizar()) + '"><span>↻</span> Hay una versión nueva de la app. Toca para actualizar.</button>';
