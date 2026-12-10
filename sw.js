@@ -1,6 +1,6 @@
 // Abre al instante con la copia guardada y, por detrás, trae la versión nueva para la próxima vez.
 // version.json nunca se guarda: así la app sabe siempre si hay versión nueva y lo avisa.
-const CACHE = 'nuestra-casa-v23';
+const CACHE = 'nuestra-casa-v24';
 const BASE = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icons/ps-192.png', 'icons/ps-apple-touch.png',
   'fuentes/nunito-latin-400-normal.woff2', 'fuentes/nunito-latin-600-normal.woff2', 'fuentes/nunito-latin-700-normal.woff2', 'fuentes/nunito-latin-800-normal.woff2',
   'fuentes/caveat-latin-500-normal.woff2', 'fuentes/caveat-latin-700-normal.woff2', 'fuentes/kalam-latin-400-normal.woff2', 'fuentes/kalam-latin-700-normal.woff2'];

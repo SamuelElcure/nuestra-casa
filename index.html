@@ -64,11 +64,11 @@ small{font-size:12px}
 .entre{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .cab{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
 .cab2{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.b1,.b2,.b3{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;font-weight:800;text-decoration:none}
+.b1,.b2,.b3{white-space:nowrap;min-width:max-content;flex-shrink:0;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;font-weight:800;text-decoration:none}
 .b1{min-height:44px;padding:0 18px;border:0;background:var(--ink);color:#fff;font-size:14px}
 .b1.rosa{background:#be185d;min-height:48px}
 .b2{min-height:44px;padding:0 14px;border:2px solid #d5dcea;background:#fff;font-size:14px}
-.b2.cuad{width:44px;padding:0}.b2.peq{min-height:38px;font-size:13px;white-space:normal}
+.b2.cuad{width:44px;padding:0}.b2.peq{min-height:38px;font-size:13px;white-space:normal;min-width:0;flex-shrink:1}
 .b2.tregua{align-self:flex-start}.b2.tregua[aria-pressed=true]{background:#eef2f8;border-color:#9fb3d1}
 .check.solo{display:grid;place-items:center;color:#fff;font-weight:800;opacity:.55}
 .paso:disabled{opacity:.6}
@@ -103,6 +103,7 @@ small{font-size:12px}
 .form .lab{flex:1 1 140px}
 .form .lab.w2{flex:2 1 220px}
 .form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.card.form{flex-direction:row}
 .form.sep{border-top:1px solid #eef1f7;padding-top:12px}
 .seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(0,0,0,.06)}
 .seg button{flex:1;min-height:38px;padding:0 14px;border-radius:999px;border:0;background:transparent;font-weight:800;font-size:13px;color:var(--mute)}
@@ -229,6 +230,6 @@ small{font-size:12px}
 <body>
 <div id="app"><div class="cargando">Abriendo la casa…</div></div>
 <noscript>Esta app necesita JavaScript.</noscript>
-<script src="app.js?v=1.11.0"></script>
+<script src="app.js?v=1.11.1"></script>
 </body>
 </html>
