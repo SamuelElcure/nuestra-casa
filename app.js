@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.0.5';
+const VERSION_APP = '1.1.0';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas'];
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
@@ -158,7 +158,7 @@ const App = {
     return { pantalla: 'hoy', vistaCal: 'semana', fecha: hoyReal(), mesDinero: hoyReal().slice(0, 7), exportado: false, historial: [], aviso: '', deshacible: false, resalte: '', consejo: Math.floor(Math.random() * 7), surgeTexto: '',
       verForm: false, fNombre: '', fSeccion: 'dia', fCada: '7', fMin: '15', fQuien: 'auto', verEspacio: false, eCuando: 'una', eDesde: '18:00', eHasta: '19:00', eNota: '',
       notaTexto: '', notaPapel: 0, notaLetra: 0, notaEnviada: false, detalleDinero: false, gConcepto: '', gImporte: '', gCat: 'sup', gPago: 'S', gTicket: '', gTicketCargando: false,
-      verFijo: false, xConcepto: '', xImporte: '', xPago: 'J', notaAbierta: '' };
+      verFijo: false, xConcepto: '', xImporte: '', xPago: 'J', notaAbierta: '', tutorial: -1 };
   },
   full() { return Object.assign({}, this.U, deAlmacen(Sync.almacen || aAlmacen(semilla())), { yo: this.yo }); },
   setState(o) {
@@ -405,13 +405,13 @@ const App = {
     const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', v.t.bg);
     const P = v.st.pantalla;
     const cuerpo = P === 'hoy' ? this.vHoy(v) : P === 'cal' ? this.vCal(v) : P === 'cuidado' ? this.vCuidado(v) : P === 'dinero' ? this.vDinero(v) : P === 'nosotros' ? this.vNosotros(v) : this.vAjustes(v);
-    raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>';
+    raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>' + (this.U.tutorial >= 0 ? this.vTutorial() : '');
   },
   vLogin() {
     const elegido = this.U.loginYo || '';
-    return '<div class="login"><div class="card login-card">' + LOGO + '<h1>Nuestra casa</h1><p class="sub">Cuadrante de corresponsabilidad de Samuel y Patricia.</p>'
+    return '<div class="login"><div class="card login-card"><div class="logo-login">' + logo(96) + '</div><h1>Nuestra casa</h1><p class="sub">Cuadrante de corresponsabilidad de Samuel y Patricia.</p>'
       + '<span class="lab">¿Quién eres?</span><div class="seg">' + ['S', 'P'].map((p) => '<button aria-pressed="' + (elegido === p) + '" data-c="' + this.h(() => { this.U.loginYo = p; this.render(); }) + '">' + NOM[p] + '</button>').join('') + '</div>'
-      + '<label class="lab">Código de la casa<input class="inp" id="login-codigo" autocomplete="off" autocapitalize="none" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
+      + '<label class="lab">Código de la casa<small class="sub">El mismo para los dos. Solo se pone la primera vez en cada móvil.</small><input class="inp" id="login-codigo" autocomplete="off" autocapitalize="none" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
       + '<button class="b1" data-c="' + this.h(() => this.entrar()) + '">Entrar</button>'
       + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '') + '</div></div>';
   },
@@ -423,12 +423,38 @@ const App = {
     try { await Sync.llamar({ api: 'hola', casa: c }); } catch (e) { this.U.loginError = e.message.indexOf('código') >= 0 ? 'El código no es correcto.' : 'No hay conexión con la casa. Prueba en un momento.'; return this.render(); }
     this.codigo = c; this.yo = yo; this.U.loginError = '';
     localStorage.setItem('casa.codigo', c); localStorage.setItem('casa.yo', yo);
+    if (!localStorage.getItem('casa.tutorial.' + yo)) this.U.tutorial = 0;
     this.render(); Sync.consultar();
   },
   salir() { localStorage.removeItem('casa.codigo'); localStorage.removeItem('casa.yo'); localStorage.removeItem('casa.almacen'); this.codigo = ''; this.yo = ''; Sync.almacen = null; Sync.v = 0; this.render(); },
+  pasosTutorial() {
+    const o = NOM[this.yo === 'S' ? 'P' : 'S'];
+    return [
+      ['hoy', 'Bienvenido a Nuestra casa', 'Aquí se reparten las tareas de casa entre los dos, de forma equilibrada y sin reproches. Te enseño cada parte en un minuto. Puedes saltarlo y verlo luego desde Ajustes.'],
+      ['hoy', 'Hoy: lo que toca a cada uno', 'Verás dos columnas: la tuya y la de ' + o + '. Toca el círculo de una tarea cuando esté hecha. Si te equivocas, vuelve a tocarlo.'],
+      ['hoy', 'Cómo lo haces hoy', 'Cada día eliges: «Del tirón» (todo seguido, te dice a qué hora acabas), «A ratitos» (las tareas se parten en pasos pequeños) o «Poco tiempo» (te marca lo esencial y deja pasar lo demás a mañana o pedir una mano).'],
+      ['hoy', 'Pasar, mejor mañana y deshacer', '«Pasar a ' + o + '» le da esa tarea si hoy le viene mejor. «Mejor mañana» la mueve al día siguiente. Cualquier cambio se puede deshacer con «↶ Deshacer», arriba.'],
+      ['hoy', 'Tu tiempo propio', 'Con «+ Reservar mi tiempo» apartas un rato solo para ti: un día o cada semana. Sale en verde en el calendario y el reparto no lo toca.'],
+      ['hoy', 'Lo que surge y las tareas nuevas', 'En «¿Ha surgido algo?» apuntas lo imprevisto y va para quien lleve menos esa semana. Con «+ Añadir tarea» creas una tarea de un día, de cada semana, de cada cierto tiempo o invisible.'],
+      ['cal', 'Calendario', 'Ves la semana o el mes. Toca una tarea para pasarla al otro y toca un día para abrirlo. «Repartir al azar» hace un reparto nuevo y equilibrado. «Llevar a mi calendario» lo pone en el Calendario del iPhone o en Google Calendar.'],
+      ['cuidado', 'Casa: invisibles y cada cierto tiempo', 'Lo que no va por días: la arena de la gata, el coche, la terraza, el cuarto de lavado… Cuando lo hagas, toca «Hecho hoy» y el contador vuelve a cero. Así se sabe cuándo toca otra vez.'],
+      ['dinero', 'Dinero de casa', 'Apunta cada gasto de casa con su importe y, si quieres, una foto del ticket. Todo se suma solo. Abajo pones los gastos fijos (alquiler, luz…) y, si quieren, un presupuesto del mes. «Entre los dos» dice cómo van, sin señalar a nadie.'],
+      ['nosotros', 'Nosotros', 'Escribe una nota con letra a mano para ' + o + '. Le aparece en su app al abrirla. Aquí también están los consejos de corresponsabilidad y el tiempo propio de la semana.'],
+      ['ajustes', 'Ajustes y fotos', 'La casa cambia de colores según la estación. Aquí pueden subir una foto suya para cada estación, activar que las notas lleguen también al correo y volver a ver este tutorial.'],
+      ['hoy', 'Listo', 'Un consejo para empezar: revisen el reparto juntos al acabar la primera semana. Lo que no funcione, se cambia.']
+    ];
+  },
+  vTutorial() {
+    const pasos = this.pasosTutorial(), i = this.U.tutorial, p = pasos[i], ultimo = i === pasos.length - 1;
+    const ir = (n) => () => { if (n >= pasos.length || n < 0) return this.cerrarTutorial(); this.U.tutorial = n; this.U.pantalla = pasos[n][0]; this.U.verForm = false; this.U.verEspacio = false; window.scrollTo(0, 0); this.render(); };
+    return '<div class="tuto-velo"></div><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="tuto-t"><div class="entre"><small class="eti">PASO ' + (i + 1) + ' DE ' + pasos.length + '</small>' + (ultimo ? '' : '<button class="b3 gris" data-c="' + this.h(() => this.cerrarTutorial()) + '">Saltar</button>') + '</div>'
+      + '<div class="tuto-barra"><div style="width:' + Math.round((i + 1) / pasos.length * 100) + '%"></div></div><h2 id="tuto-t">' + p[1] + '</h2><p>' + p[2] + '</p>'
+      + '<div class="fila">' + (i > 0 ? '<button class="b2" data-c="' + this.h(ir(i - 1)) + '">‹ Atrás</button>' : '') + '<button class="b1" style="flex:1" data-c="' + this.h(ir(i + 1)) + '">' + (ultimo ? 'Empezar' : i === 0 ? 'Enséñamelo' : 'Siguiente ›') + '</button></div></div>';
+  },
+  cerrarTutorial() { localStorage.setItem('casa.tutorial.' + this.yo, '1'); this.U.tutorial = -1; this.U.pantalla = 'hoy'; window.scrollTo(0, 0); this.render(); },
   vNav(v) {
     const NAV = [['hoy', 'Hoy', '⌂'], ['cal', 'Calendario', '▦'], ['cuidado', 'Casa', '↻'], ['dinero', 'Dinero', '€'], ['nosotros', 'Nosotros', '♥'], ['ajustes', 'Ajustes', '✿']];
-    return '<nav class="nav" aria-label="Secciones"><div class="navlogo">' + LOGO + '<div><b>Nuestra casa</b><span>Samuel y Patricia</span></div></div>'
+    return '<nav class="nav" aria-label="Secciones"><div class="navlogo">' + logo(52) + '<div><b>Nuestra casa</b><span>Samuel y Patricia</span></div></div>'
       + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + n[2] + (n[0] === 'nosotros' && v.sinLeer.length ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
       + '<div class="navyo"><span class="sub">Estás como <b>' + v.yoNombre + '</b></span></div></nav>';
   },
@@ -593,6 +619,7 @@ const App = {
     s += '<div class="card"><h2>Avisos por correo</h2><p class="sub">Las notas siempre llegan a la app. Si quieres, también te llegan al correo.</p><div class="form"><label class="lab w2">Mi correo<input class="inp" type="email" autocomplete="email" value="' + esc(aj.correo[this.yo] || '') + '" data-ch="' + this.h((e) => { const a = clon(aj); a.correo[this.yo] = e.target.value.trim(); this.setState({ ajustes: a, aviso: 'Correo guardado.', deshacible: false }); }) + '"></label>'
       + '<label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (aj.avisoCorreo[this.yo] ? 'checked' : '') + ' data-ch="' + this.h(() => { const a = clon(aj); a.avisoCorreo[this.yo] = !a.avisoCorreo[this.yo]; this.setState({ ajustes: a }); }) + '"> Avisarme también por correo</label></div></div>';
     s += '<div class="card"><h2>Instalar en el móvil</h2><span><b>iPhone:</b> abre esta página en Safari, toca Compartir y luego «Añadir a pantalla de inicio».</span><span><b>Android:</b> en Chrome, toca el menú ⋮ y «Instalar aplicación».</span><small class="sub">Versión ' + VERSION_APP + '. Las actualizaciones llegan solas al abrirla.</small></div>';
+    s += '<div class="card"><h2>Tutorial</h2><span>Un recorrido rápido por cada parte de la app.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => { this.U.tutorial = 0; this.U.pantalla = 'hoy'; window.scrollTo(0, 0); this.render(); }) + '">Ver el tutorial</button></div>';
     s += '<div class="card"><h2>Sesión</h2><span>Estás como <b>' + v.yoNombre + '</b>.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => this.salir()) + '">Salir o cambiar de persona</button></div>';
     return s;
   },
@@ -609,7 +636,8 @@ function sel(et, campo, val, opciones, app, desact) {
 }
 function chipH(tk, app) { return '<button class="chip" style="background:' + tk.bg + '" aria-label="' + esc(tk.n) + ': tocar para pasarla" data-c="' + app.h(tk.mover) + '"><span style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</span><small style="color:' + tk.fg + '">' + tk.min + '′</small></button>'; }
 function copiar(t) { try { navigator.clipboard.writeText(t); } catch (e) { /* nada */ } }
-const LOGO = '<svg aria-hidden="true" viewBox="0 0 336 392" height="34" fill="none" stroke="currentColor"><polygon points="168,12 324,102 324,290 168,380 12,290 12,102" stroke-width="16"></polygon><text x="88" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">P</text><text x="248" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">S</text><path transform="translate(168 200) scale(2.6) translate(-12 -12)" d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z" fill="#be185d" stroke="none"></path></svg>';
+const LOGO_SVG = '<svg aria-hidden="true" viewBox="0 0 336 392" height="ALTO" fill="none" stroke="currentColor"><polygon points="168,12 324,102 324,290 168,380 12,290 12,102" stroke-width="16"></polygon><text x="88" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">P</text><text x="248" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">S</text><path transform="translate(168 200) scale(2.6) translate(-12 -12)" d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z" fill="#be185d" stroke="none"></path></svg>';
+const logo = (alto) => LOGO_SVG.replace('ALTO', String(alto));
 const CORAZON = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#be185d"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"></path></svg>';
 
 // ---------- arranque ----------
@@ -624,6 +652,7 @@ function arrancar() {
   App.yo = localStorage.getItem('casa.yo') || '';
   App.U.gPago = App.yo || 'S';
   if (App.codigo) Sync.cargarLocal();
+  if (App.codigo && App.yo && !localStorage.getItem('casa.tutorial.' + App.yo)) App.U.tutorial = 0;
   App.render();
   if (App.codigo) { Sync.consultar(); if (Sync.pendientes.length) Sync.enviar(); }
   setInterval(() => { if (App.codigo && document.visibilityState === 'visible') Sync.consultar(); }, 15000);
