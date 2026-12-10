@@ -3,14 +3,14 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.3.0';
-const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes'];
+const VERSION_APP = '1.4.0';
+const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes'];
 const ptsDe = (min) => Math.max(1, Math.round(min / 5));
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
 const COL = { S: ['#edf2fb', '#2f5fb3'], P: ['#fcedf3', '#be185d'], J: ['#f1ecfb', '#6d28d9'] };
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const FEST = { '2026-12-08': 'Inmaculada', '2026-12-25': 'Navidad', '2027-01-01': 'Año nuevo', '2027-01-06': 'Reyes', '2027-03-25': 'Jueves Santo', '2027-03-26': 'Viernes Santo', '2027-05-01': 'Día del Trabajo', '2027-05-30': 'Día de Canarias', '2027-10-12': 'Fiesta Nacional', '2027-11-01': 'Todos los Santos', '2027-12-06': 'Constitución', '2027-12-08': 'Inmaculada', '2027-12-25': 'Navidad' };
+const FEST = { '2026-12-08': 'Inmaculada Concepción', '2026-12-25': 'Navidad', '2027-01-01': 'Año Nuevo', '2027-01-06': 'Reyes', '2027-02-02': 'Virgen de Candelaria (Tenerife)', '2027-02-09': 'Martes de Carnaval (La Laguna)', '2027-03-25': 'Jueves Santo', '2027-03-26': 'Viernes Santo', '2027-05-01': 'Día del Trabajo', '2027-08-16': 'Asunción (se descansa el lunes)', '2027-09-14': 'Santísimo Cristo de La Laguna', '2027-10-12': 'Fiesta Nacional', '2027-11-01': 'Todos los Santos', '2027-12-06': 'Constitución', '2027-12-08': 'Inmaculada Concepción', '2027-12-25': 'Navidad' };
 const pad = (n) => String(n).padStart(2, '0');
 const hoyReal = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,7 +47,7 @@ function semilla() {
     ],
     ov: {}, extras: [], ocultas: {}, prog: {}, hechas: {}, modo: { S: 'tiron', P: 'ratos' }, modoDia: {}, espacios: [], gastos: [], fijos: [], notas: [],
     presupuesto: { activo: false, importe: 400 }, fotos: {}, tema: 'auto', ajustes: { correo: { S: '', P: '' }, avisoCorreo: { S: false, P: false } },
-    puntos: {}, canjes: [],
+    puntos: {}, canjes: [], festivos: Object.assign({}, FEST),
     premios: [{ id: 1, n: 'Peli y palomitas en casa', p: 60 }, { id: 2, n: 'Desayuno especial juntos', p: 100 }, { id: 3, n: 'Cena fuera los dos', p: 200 }, { id: 4, n: 'Excursión de domingo', p: 300 }]
   };
 }
@@ -161,7 +161,7 @@ const App = {
     return { pantalla: 'hoy', vistaCal: 'semana', fecha: hoyReal(), mesDinero: hoyReal().slice(0, 7), exportado: false, historial: [], aviso: '', deshacible: false, resalte: '', consejo: Math.floor(Math.random() * 7), surgeTexto: '',
       verForm: false, fNombre: '', fSeccion: 'dia', fCada: '7', fMin: '15', fQuien: 'auto', verEspacio: false, eCuando: 'una', eDesde: '18:00', eHasta: '19:00', eNota: '',
       notaTexto: '', notaPapel: 0, notaLetra: 0, notaEnviada: false, detalleDinero: false, gConcepto: '', gImporte: '', gCat: 'sup', gPago: 'S', gTicket: '', gTicketCargando: false,
-      verFijo: false, xConcepto: '', xImporte: '', xPago: 'J', notaAbierta: '', tutorial: -1 };
+      verFijo: false, xConcepto: '', xImporte: '', xPago: 'J', notaAbierta: '', tutorial: -1, ed: null };
   },
   full() { return Object.assign({}, this.U, deAlmacen(Sync.almacen || aAlmacen(semilla())), { yo: this.yo }); },
   setState(o) {
@@ -198,8 +198,8 @@ const App = {
   semanaN(s) { return Math.round((this.d(this.lunes(s)).getTime() - Date.UTC(2024, 0, 1, 12)) / (7 * 864e5)); },
   del(st, s) {
     const dw = this.dow(s), n = this.semanaN(s);
-    const a = st.tpl.filter((t) => t.dow === dw && n % (t.cada || 1) === 0 && !st.ocultas[s + '|' + t.id]).map((t) => ({ key: s + '|' + t.id, n: t.n, min: t.min, area: t.area, quien: st.ov[s + '|' + t.id] || t.quien, cambiada: !!st.ov[s + '|' + t.id] }));
-    const b = st.extras.filter((x) => x.fecha === s).map((x) => ({ key: 'x' + x.id, n: x.n, min: x.min, area: x.area || 'Una vez', quien: st.ov['x' + x.id] || x.quien, cambiada: false }));
+    const a = st.tpl.filter((t) => t.dow === dw && n % (t.cada || 1) === 0 && !st.ocultas[s + '|' + t.id]).map((t) => ({ src: 'tpl', id: t.id, fecha: s, key: s + '|' + t.id, n: t.n, min: t.min, area: t.area, quien: st.ov[s + '|' + t.id] || t.quien, cambiada: !!st.ov[s + '|' + t.id] }));
+    const b = st.extras.filter((x) => x.fecha === s).map((x) => ({ src: 'extra', id: x.id, fecha: s, key: 'x' + x.id, n: x.n, min: x.min, area: x.area || 'Una vez', quien: st.ov['x' + x.id] || x.quien, cambiada: false }));
     return a.concat(b);
   },
   espDel(st, s) { const dw = this.dow(s); return st.espacios.filter((e) => (e.fecha ? e.fecha === s : e.dow === dw)); },
@@ -293,7 +293,7 @@ const App = {
     const fmt = (o, f) => new Intl.DateTimeFormat('es-ES', Object.assign({ timeZone: 'UTC' }, o)).format(f || fD);
     const tituloDia = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
     const mesD = this.d(st.mesDinero + '-15');
-    const titulos = { hoy: tituloDia.charAt(0).toUpperCase() + tituloDia.slice(1) + (FEST[st.fecha] ? ' · festivo' : ''), cal: st.vistaCal === 'semana' ? 'Semana del ' + this.d(lun).getUTCDate() + ' al ' + this.d(semL[6]).getUTCDate() + ' de ' + fmt({ month: 'long' }, this.d(semL[6])) : fmt({ month: 'long', year: 'numeric' }).replace(/^./, (c) => c.toUpperCase()), cuidado: 'Cuidado de la casa', dinero: 'Dinero de ' + fmt({ month: 'long' }, mesD), nosotros: 'Nosotros', ajustes: 'Ajustes y fotos' };
+    const titulos = { hoy: tituloDia.charAt(0).toUpperCase() + tituloDia.slice(1) + (st.festivos[st.fecha] ? ' · ' + st.festivos[st.fecha].toLowerCase() : ''), cal: st.vistaCal === 'semana' ? 'Semana del ' + this.d(lun).getUTCDate() + ' al ' + this.d(semL[6]).getUTCDate() + ' de ' + fmt({ month: 'long' }, this.d(semL[6])) : fmt({ month: 'long', year: 'numeric' }).replace(/^./, (c) => c.toUpperCase()), cuidado: 'Cuidado de la casa', dinero: 'Dinero de ' + fmt({ month: 'long' }, mesD), nosotros: 'Nosotros', ajustes: 'Ajustes y fotos' };
     const diasDesde = (s) => Math.round((this.d(hoy).getTime() - this.d(s).getTime()) / 864e5);
     const perItem = (p) => {
       const ults = p.partes ? p.partes.map((y) => y.ultima) : [p.ultima], sinDato = ults.some((u) => !u);
@@ -303,7 +303,7 @@ const App = {
       return { id: p.id, n: p.n, hace: hace, texto: p.texto, estado: estado, resta: resta, quien: p.partes ? 'Los dos' : NOM[p.quien] + (p.fija ? ' · siempre' : ''), colQuien: p.partes ? '#6d28d9' : COL[p.quien][1],
         fondo: resta > 1 ? '#f2f4f9' : '#fff4dc', colEstado: resta > 1 ? '#4a5468' : '#8a5a00', pct: sinDato ? '0%' : Math.min(100, Math.round(n / p.cada * 100)) + '%', barra: resta > 1 ? '#9fb3d1' : '#e0a031',
         partes: (p.partes || []).map((y, j) => { const dn = y.ultima ? diasDesde(y.ultima) : null; return { texto: NOM[y.quien] + ': ' + y.n, hace: dn === null ? 'sin apuntar' : dn <= 0 ? 'hoy' : dn === 1 ? 'ayer' : 'hace ' + dn + ' días', color: COL[y.quien][1], hecho: () => this.periodicaHecha(p, j) }; }),
-        hecho: () => this.periodicaHecha(p), quitar: () => this.quitarPeriodica(p),
+        hecho: () => this.periodicaHecha(p), quitar: () => this.quitarPeriodica(p), editar: () => this.abrirEditorPer(p),
         mover: () => { if (p.fija || p.partes) return this.info(p.fija ? 'La gata es siempre de Samuel.' : 'Esta se reparte por partes.'); const nq = p.quien === 'S' ? 'P' : 'S'; this.guardar({ periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { quien: nq }) : x) }, '«' + p.n + '» pasa a ' + NOM[nq] + '.'); } };
     };
     const hoyL = this.del(st, st.fecha);
@@ -333,6 +333,7 @@ const App = {
               marcar: () => { const pr = Object.assign({}, st.prog), arr = (pr[x.key] || []).slice(); for (let j = 0; j < ps.length; j++) arr[j] = !!arr[j]; arr[i] = !arr[i]; pr[x.key] = arr; const k2 = arr.filter(Boolean).length, pu = Object.assign({}, st.puntos), pk = 'p|' + x.key + '|' + i, pt = Math.max(1, Math.round(ptsDe(x.min) / ps.length)); if (arr[i]) pu[pk] = { f: st.fecha, q: x.quien, n: x.n + ' · ' + y, p: pt }; else delete pu[pk]; this.guardar({ prog: pr, puntos: pu }, k2 === ps.length ? '«' + x.n + '» terminada. Bien hecho.' : '«' + y + '» ' + (arr[i] ? 'hecho, +' + pt + ' puntos' : 'desmarcado') + ': llevas ' + k2 + ' de ' + ps.length + '.'); } })),
             progreso: ps ? (nh === ps.length ? 'Terminada' : nh ? 'Llevas ' + nh + ' de ' + ps.length + '. Cuenta igual.' : 'Sin empezar') : '', conPasos: !!ps,
             otro: x.quien === 'S' ? 'Patricia' : 'Samuel', mover: () => this.mover(st.fecha, x), esJ: x.quien === 'J',
+            editar: () => this.abrirEditor(x),
             puedePosponer: x.n !== 'Cena' && x.n !== 'Loza', posponer: () => this.posponerVarias(st.fecha, [x], '«' + x.n + '» pasa al ' + this.nombreDia(this.mas(st.fecha, 1)) + '. Sin problema.') };
         })
       };
@@ -340,7 +341,7 @@ const App = {
     const chip = (s) => (x) => ({ n: x.n + (x.quien === 'J' ? ' · juntos' : ''), min: x.min, bg: COL[x.quien][0], fg: COL[x.quien][1], hecha: this.hechaYa(st, x), mover: () => x.quien === 'J' ? this.info('Esta la hacen juntos.') : this.mover(s, x) });
     const primero = this.k(new Date(Date.UTC(fD.getUTCFullYear(), fD.getUTCMonth(), 1, 12))), ini = this.lunes(primero), mes = [];
     for (let w = 0; w < 6; w++) { const ds = []; for (let i = 0; i < 7; i++) { const s = this.mas(ini, w * 7 + i), l = this.del(st, s), f = this.d(s), es = this.espDel(st, s);
-      ds.push({ num: f.getUTCDate(), hoy: s === hoy, tag: FEST[s] ? 'Festivo' : '', mS: hm(this.carga(l, 'S')), mP: hm(this.carga(l, 'P')), esp: es.length ? 'Tiempo de ' + es.map((e) => NOM[e.quien]).join(' y ') : '', fuera: f.getUTCMonth() !== fD.getUTCMonth(), abrir: () => { this.setState({ pantalla: 'hoy', fecha: s }); window.scrollTo(0, 0); } }); }
+      ds.push({ num: f.getUTCDate(), hoy: s === hoy, tag: st.festivos[s] ? 'Festivo' : '', mS: hm(this.carga(l, 'S')), mP: hm(this.carga(l, 'P')), esp: es.length ? 'Tiempo de ' + es.map((e) => NOM[e.quien]).join(' y ') : '', fuera: f.getUTCMonth() !== fD.getUTCMonth(), abrir: () => { this.setState({ pantalla: 'hoy', fecha: s }); window.scrollTo(0, 0); } }); }
       if (w === 5 && ds[0].fuera) break; mes.push(ds); }
     const per = st.periodicas.map((p) => Object.assign(perItem(p), { tipo: p.tipo }));
     const CONS = [
@@ -386,7 +387,7 @@ const App = {
       diaCols: diaCols, pronto: pronto, consejo: CONS[st.consejo % CONS.length], consejos: CONS,
       sinLeer: sinLeer.map(notaVista), misNotas: misNotas.slice(0, 12).map(notaVista), notaAbierta: st.notas.find((n) => n.id === st.notaAbierta),
       semana: semL.map((s, i) => { const l = this.del(st, s), S = l.filter((x) => x.quien === 'S' || x.quien === 'J'), Pp = l.filter((x) => x.quien === 'P' || x.quien === 'J');
-        return { nombre: DIAS[i], num: this.d(s).getUTCDate(), tag: FEST[s] || (s === hoy ? 'Hoy' : (i >= 5 ? 'Finde tranquilo' : '')), esHoy: s === hoy,
+        return { nombre: DIAS[i], num: this.d(s).getUTCDate(), tag: st.festivos[s] || (s === hoy ? 'Hoy' : (i >= 5 ? 'Finde tranquilo' : '')), esHoy: s === hoy,
           mS: hm(this.carga(l, 'S')), mP: hm(this.carga(l, 'P')), s: S.map(chip(s)), p: Pp.map(chip(s)), esp: this.espDel(st, s).map((e) => ({ texto: espT(e), color: COL[e.quien][1] })), abrir: () => { this.setState({ pantalla: 'hoy', fecha: s }); window.scrollTo(0, 0); } }; }),
       mes: mes, icsUrl: icsUrl, webcal: icsUrl.replace(/^https:/, 'webcal:'),
       secciones: [['invisible', 'Tareas invisibles', 'Las que no se ven: pensar, recordar, cuidar a la gata. Cuentan en el reparto igual que las demás.'], ['cuidado', 'Cada cierto tiempo', 'Mantenimiento que no va por días: el coche, la terraza, el cuarto de lavado y lo que añadan.']].map((x) => ({ titulo: x[1], sub: x[2], items: per.filter((p) => p.tipo === x[0]), anadir: () => { this.setState({ verForm: true, verEspacio: false, fSeccion: x[0] === 'invisible' ? 'invisible' : 'cada', fCada: '14' }); window.scrollTo(0, 0); } })),
@@ -422,7 +423,7 @@ const App = {
     const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', v.t.bg);
     const P = v.st.pantalla;
     const cuerpo = P === 'hoy' ? this.vHoy(v) : P === 'cal' ? this.vCal(v) : P === 'cuidado' ? this.vCuidado(v) : P === 'dinero' ? this.vDinero(v) : P === 'nosotros' ? this.vNosotros(v) : this.vAjustes(v);
-    raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>' + (this.U.tutorial >= 0 ? this.vTutorial() : '');
+    raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>' + (this.U.tutorial >= 0 ? this.vTutorial() : '') + (this.U.ed ? this.vEditor() : '');
   },
   vLogin() {
     const elegido = this.U.loginYo || '';
@@ -553,7 +554,7 @@ const App = {
         + (tk.conPasos ? '' : '<button class="check" aria-label="Marcar ' + esc(tk.n) + ' como hecha" aria-pressed="' + tk.hecha + '" style="border-color:' + tk.fg + ';background:' + (tk.hecha ? tk.fg : '#fff') + '" data-c="' + this.h(tk.marcar) + '">' + (tk.hecha ? '✓' : '') + '</button>')
         + '<span class="tnom"><b style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</b><small>' + esc(tk.sub) + '</small></span><b style="color:' + tk.fg + '">' + tk.min + '′</b></div>'
         + (tk.conPasos ? '<div class="fila">' + tk.pasos.map((p) => '<button class="paso" aria-pressed="' + p.hecho + '" style="' + (p.hecho ? 'background:' + tk.fg + ';border-color:' + tk.fg + ';color:#fff' : '') + '" data-c="' + this.h(p.marcar) + '">' + p.n + '</button>').join('') + '</div><small class="fuerte">' + tk.progreso + '</small>' : '')
-        + '<div class="fila">' + (tk.esJ ? '' : '<button class="b3" data-c="' + this.h(tk.mover) + '">Pasar a ' + tk.otro + ' ⇄</button>') + (tk.puedePosponer ? '<button class="b3" data-c="' + this.h(tk.posponer) + '">Mejor mañana →</button>' : '') + '</div></div>').join('');
+        + '<div class="fila">' + (tk.esJ ? '' : '<button class="b3" data-c="' + this.h(tk.mover) + '">Pasar a ' + tk.otro + ' ⇄</button>') + (tk.puedePosponer ? '<button class="b3" data-c="' + this.h(tk.posponer) + '">Mejor mañana →</button>' : '') + '<button class="b3" data-c="' + this.h(tk.editar) + '">✎ Editar</button></div></div>').join('');
       if (c.vacio) x += '<span class="sub">Hoy no tiene nada. A descansar.</span>';
       return x + '</div>';
     }).join('') + '</div>';
@@ -602,7 +603,7 @@ const App = {
         + sec.items.map((p) => '<div class="peri" style="background:' + p.fondo + '"><span class="entre"><b>' + esc(p.n) + '</b><button class="quien" style="color:' + p.colQuien + '" data-c="' + this.h(p.mover) + '">' + p.quien + '</button></span>'
           + '<small class="sub">' + esc(p.hace) + ' · ' + esc(p.texto) + '</small><div class="barra"><div style="width:' + p.pct + ';background:' + p.barra + '"></div></div>'
           + p.partes.map((y) => '<span class="entre"><small><b style="color:' + y.color + '">' + esc(y.texto) + '</b> · ' + y.hace + '</small><button class="b3 oscuro" data-c="' + this.h(y.hecho) + '">Hecho</button></span>').join('')
-          + '<span class="entre"><small class="fuerte" style="color:' + p.colEstado + '">' + p.estado + '</small><span class="fila nw">' + (p.partes.length ? '' : '<button class="b3 oscuro" data-c="' + this.h(p.hecho) + '">Hecho hoy</button>') + (p.id > 100 ? '<button class="b3" aria-label="Quitar" data-c="' + this.h(p.quitar) + '">×</button>' : '') + '</span></span></div>').join('')
+          + '<span class="entre"><small class="fuerte" style="color:' + p.colEstado + '">' + p.estado + '</small><span class="fila nw">' + (p.partes.length ? '' : '<button class="b3 oscuro" data-c="' + this.h(p.hecho) + '">Hecho hoy</button>') + '<button class="b3" data-c="' + this.h(p.editar) + '">✎ Editar</button>' + '</span></span></div>').join('')
         + '</div></div>').join('');
   },
   vDinero(v) {
@@ -673,6 +674,54 @@ const App = {
     if (v.notaAbierta) { const n = v.notaAbierta; s += '<div class="velo" data-c="' + this.h(() => this.setState({ notaAbierta: '' })) + '"><div class="papel grande" style="background:' + v.PAP[n.papel || 0][1] + '"><span style="font-family:' + v.LET[n.letra || 0] + '">' + esc(n.texto) + '</span><span style="font-family:' + v.LET[n.letra || 0] + ';font-size:21px;color:#4a5468">' + NOM[n.de] + ' · para ' + NOM[n.para] + '</span></div><span>Toca para cerrar</span></div>'; }
     return s;
   },
+  abrirEditor(x) {
+    const st = this.full(), t = x.src === 'tpl' ? st.tpl.find((z) => z.id === x.id) : st.extras.find((z) => z.id === x.id);
+    if (!t) return;
+    this.U.ed = { tipo: x.src, id: x.id, fecha: x.fecha, key: x.key, n: t.n, min: String(t.min), dow: String(t.dow === undefined ? this.dow(x.fecha) : t.dow), cada: String(t.cada || 1), quien: t.quien, area: t.area || '' };
+    this.render();
+  },
+  abrirEditorPer(p) {
+    const st = this.full(), t = st.periodicas.find((z) => z.id === p.id);
+    if (!t) return;
+    this.U.ed = { tipo: 'per', id: t.id, n: t.n, min: String(t.min), cada: String(t.cada), quien: t.quien, fija: !!t.fija, partes: !!t.partes, perTipo: t.tipo };
+    this.render();
+  },
+  guardarEdicion() {
+    const st = this.full(), e = this.U.ed, n = (e.n || '').trim(), min = Number(e.min);
+    if (!n) return this.info('Escribe el nombre de la tarea.');
+    const cerrar = () => { this.U.ed = null; };
+    if (e.tipo === 'tpl') {
+      const ov = Object.assign({}, st.ov); Object.keys(ov).forEach((k) => { if (k.split('|')[1] === String(e.id) && ov[k] === e.quien) delete ov[k]; });
+      cerrar(); return this.guardar({ tpl: st.tpl.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, dow: Number(e.dow), cada: Number(e.cada), quien: e.quien, area: e.area.trim() || t.area }) : t), ov: ov }, '«' + n + '» actualizada para todas las semanas.');
+    }
+    if (e.tipo === 'extra') { const ov = Object.assign({}, st.ov); delete ov['x' + e.id]; cerrar(); return this.guardar({ extras: st.extras.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, quien: e.quien }) : t), ov: ov }, '«' + n + '» actualizada.'); }
+    const textos = { 2: 'cada 2 días', 3: 'cada 3 días', 7: 'cada semana', 10: 'cada semana y media', 14: 'cada dos semanas', 30: 'cada mes', 90: 'cada tres meses', 180: 'cada seis meses', 365: 'cada año' };
+    cerrar(); this.guardar({ periodicas: st.periodicas.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, cada: Number(e.cada), texto: textos[e.cada] || 'cada ' + e.cada + ' días', quien: t.fija || t.partes ? t.quien : e.quien }) : t) }, '«' + n + '» actualizada.');
+  },
+  quitarEdicion(todas) {
+    const st = this.full(), e = this.U.ed; this.U.ed = null;
+    if (e.tipo === 'tpl' && todas) return this.guardar({ tpl: st.tpl.filter((t) => t.id !== e.id) }, '«' + e.n + '» quitada de todas las semanas.');
+    if (e.tipo === 'tpl') { const oc = Object.assign({}, st.ocultas); oc[e.key] = true; return this.guardar({ ocultas: oc }, '«' + e.n + '» quitada solo el ' + this.nombreDia(e.fecha) + '.'); }
+    if (e.tipo === 'extra') return this.guardar({ extras: st.extras.filter((t) => t.id !== e.id) }, '«' + e.n + '» quitada.');
+    this.guardar({ periodicas: st.periodicas.filter((t) => t.id !== e.id) }, '«' + e.n + '» quitada.');
+  },
+  vEditor() {
+    const e = this.U.ed, campo = (k) => (ev) => { this.U.ed[k] = ev.target.value; };
+    const selE = (et, k, opciones, desact) => '<label class="lab">' + et + '<select class="inp" ' + (desact ? 'disabled' : '') + ' data-ch="' + this.h(campo(k)) + '">' + opciones.map((o) => '<option value="' + esc(o[0]) + '"' + (String(e[k]) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>';
+    const mins = [5, 10, 15, 20, 25, 30, 40, 45, 60, 75, 90, 120].map((m) => [String(m), m + ' min']);
+    if (mins.every((m) => m[0] !== e.min)) mins.push([e.min, e.min + ' min']);
+    let f = '<label class="lab w2">Nombre<input class="inp" value="' + esc(e.n) + '" data-in="' + this.h(campo('n')) + '"></label>' + selE('Tiempo', 'min', mins);
+    if (e.tipo === 'tpl') f += selE('Día', 'dow', DIAS.map((d, i) => [String(i), d])) + selE('Cada', 'cada', [['1', 'Todas las semanas'], ['2', 'Cada 2 semanas'], ['3', 'Cada 3 semanas'], ['4', 'Cada 4 semanas']]);
+    if (e.tipo === 'per') f += selE('Cada cuánto', 'cada', [['2', 'Cada 2 días'], ['3', 'Cada 3 días'], ['7', 'Cada semana'], ['10', 'Cada semana y media'], ['14', 'Cada 2 semanas'], ['30', 'Cada mes'], ['90', 'Cada 3 meses'], ['180', 'Cada 6 meses'], ['365', 'Cada año']]);
+    if (!(e.tipo === 'per' && (e.fija || e.partes))) f += selE(e.tipo === 'tpl' ? 'Quién (todas las semanas)' : 'Quién', 'quien', [['S', 'Samuel'], ['P', 'Patricia'], ['J', 'Juntos']]);
+    if (e.tipo === 'tpl') f += '<label class="lab">Zona<input class="inp" value="' + esc(e.area) + '" data-in="' + this.h(campo('area')) + '"></label>';
+    const nota = e.tipo === 'tpl' ? 'Los cambios valen para todas las semanas.' : e.fija ? 'La gata es siempre de Samuel.' : e.partes ? 'Esta va por partes: cada uno hace la suya.' : '';
+    return '<div class="tuto-velo" data-c="' + this.h(() => { this.U.ed = null; this.render(); }) + '"></div><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="ed-t"><div class="entre"><h2 id="ed-t">Editar tarea</h2><button class="b3 gris" data-c="' + this.h(() => { this.U.ed = null; this.render(); }) + '">Cerrar</button></div>'
+      + (nota ? '<p class="sub">' + nota + '</p>' : '') + '<div class="form">' + f + '</div>'
+      + '<button class="b1" data-c="' + this.h(() => this.guardarEdicion()) + '">Guardar cambios</button>'
+      + '<div class="fila">' + (e.tipo === 'tpl' ? '<button class="b2 peq" data-c="' + this.h(() => this.quitarEdicion(false)) + '">Quitar solo este día</button><button class="b2 peq rojo" data-c="' + this.h(() => this.quitarEdicion(true)) + '">Quitar de todas las semanas</button>' : '<button class="b2 peq rojo" data-c="' + this.h(() => this.quitarEdicion(true)) + '">Quitar esta tarea</button>') + '</div>'
+      + '<small class="sub">Todo se puede deshacer con «↶ Deshacer».</small></div>';
+  },
   anadirPremio() {
     const st = this.full(), n = (st.rNombre || '').trim(), pt = Math.round(Number(String(st.rPuntos || '').replace(',', '.')));
     if (!n || !(pt > 0)) return this.info('Escribe el premio y cuántos puntos cuesta.');
@@ -682,6 +731,10 @@ const App = {
     const st = v.st, aj = st.ajustes || { correo: {}, avisoCorreo: {} };
     let s = '<div class="card"><h2>Estación y fotos</h2><p class="sub">La casa cambia de colores sola según la fecha. Si prefieren otra estación, la eligen aquí.</p><div class="fila">' + v.temas.map((o) => '<button class="b2" aria-pressed="' + o.activo + '" style="' + (o.activo ? 'border-color:var(--main);background:var(--soft)' : '') + '" data-c="' + this.h(o.elegir) + '">' + o.n + '</button>').join('') + '</div>'
       + '<div class="g4">' + v.fotosEst.map((f) => '<label class="fotoest" style="background:' + f.fondo + ';border-color:' + f.borde + '">' + (f.url ? '<img alt="Foto de ' + f.n + '" src="' + f.url + '">' : '') + '<span>' + f.n + ' · ' + (f.hay ? 'cambiar foto' : 'subir foto') + '</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic" aria-label="Subir foto de ' + f.n + '" data-ch="' + this.h((e) => this.subirFotoEst(e, f.k)) + '"></label>').join('') + '</div><p class="sub">Mientras una estación no tenga foto, se ve su dibujo.</p></div>';
+    const hoyS = hoyReal(), fest = Object.keys(st.festivos || {}).filter((f) => f >= hoyS).sort().slice(0, 14);
+    s += '<div class="card"><h2>Festivos</h2><p class="sub">Ya están los nacionales, los de Canarias, el de Tenerife y los dos locales de La Laguna de 2027 (BOC). Añadan los de 2028 cuando salgan, o cualquier día que quieran marcar.</p>'
+      + fest.map((f) => '<div class="entre"><span><b>' + new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(this.d(f)) + '</b> · ' + esc(st.festivos[f]) + '</span><button class="b3 gris" aria-label="Quitar festivo" data-c="' + this.h(() => { const fe = Object.assign({}, st.festivos); delete fe[f]; this.guardar({ festivos: fe }, 'Festivo quitado.'); }) + '">×</button></div>').join('')
+      + '<div class="form"><label class="lab">Fecha<input class="inp" type="date" value="' + esc(st.fFecha || '') + '" data-in="' + this.h((e) => { this.U.fFecha = e.target.value; }) + '"></label><label class="lab w2">Nombre<input class="inp" placeholder="Ej.: puente que nos cogemos" value="' + esc(st.fFestivo || '') + '" data-in="' + this.h((e) => { this.U.fFestivo = e.target.value; }) + '"></label><button class="b1" data-c="' + this.h(() => { const f = this.U.fFecha, n = (this.U.fFestivo || '').trim() || 'Festivo'; if (!/^\d{4}-\d{2}-\d{2}$/.test(f || '')) return this.info('Elige la fecha del festivo.'); const fe = Object.assign({}, this.full().festivos); fe[f] = n; this.U.fFecha = ''; this.U.fFestivo = ''; this.guardar({ festivos: fe }, 'Festivo añadido: ' + n + '.'); }) + '">Añadir festivo</button></div></div>';
     s += '<div class="card"><h2>Avisos por correo</h2><p class="sub">Las notas siempre llegan a la app. Si quieres, también te llegan al correo.</p><div class="form"><label class="lab w2">Mi correo<input class="inp" type="email" autocomplete="email" value="' + esc(aj.correo[this.yo] || '') + '" data-ch="' + this.h((e) => { const a = clon(aj); a.correo[this.yo] = e.target.value.trim(); this.setState({ ajustes: a, aviso: 'Correo guardado.', deshacible: false }); }) + '"></label>'
       + '<label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (aj.avisoCorreo[this.yo] ? 'checked' : '') + ' data-ch="' + this.h(() => { const a = clon(aj); a.avisoCorreo[this.yo] = !a.avisoCorreo[this.yo]; this.setState({ ajustes: a }); }) + '"> Avisarme también por correo</label></div></div>';
     s += '<div class="card"><h2>Instalar en el móvil</h2><span><b>iPhone:</b> abre esta página en Safari, toca Compartir y luego «Añadir a pantalla de inicio».</span><span><b>Android:</b> en Chrome, toca el menú ⋮ y «Instalar aplicación».</span><small class="sub">Versión ' + VERSION_APP + '. Las actualizaciones llegan solas al abrirla.</small></div>';
@@ -748,6 +801,10 @@ const AYUDA = [
   [/^Dejar una nota/, 'Escribe una nota cariñosa con letra a mano.'],
   [/^Hoy$|^Este mes$/, 'Vuelve a hoy.'],
   [/^Día anterior|^Día siguiente|^Anterior|^Siguiente|^Mes anterior|^Mes siguiente/, 'Cambia de fecha.'],
+  [/^✎ Editar/, 'Cambia el nombre, el tiempo, el día, cada cuánto o quién la hace. También puedes quitarla.'],
+  [/^Quitar solo este día/, 'La quita solo de este día. Las demás semanas sigue igual.'],
+  [/^Quitar de todas las semanas|^Quitar esta tarea/, 'La quita del todo. Se puede deshacer.'],
+  [/^Añadir festivo/, 'Marca un día como festivo en el calendario.'],
   [/^Ver el tutorial/, 'Vuelve a ver el recorrido por la app.'],
   [/^Cambiar mi contraseña/, 'Pon una contraseña nueva. Tendrás que volver a entrar en tus otros dispositivos.']
 ];
