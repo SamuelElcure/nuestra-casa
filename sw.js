@@ -1,5 +1,5 @@
 // Primero la red (para que los cambios lleguen al abrir); si no hay conexión, la copia guardada.
-const CACHE = 'nuestra-casa-v4';
+const CACHE = 'nuestra-casa-v5';
 const BASE = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())); });

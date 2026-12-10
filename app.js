@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.0.3';
+const VERSION_APP = '1.0.4';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas'];
 const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
@@ -120,7 +120,7 @@ const Sync = {
       const j = await this.llamar({ api: 'estado', casa: App.codigo, v: this.v });
       this.sinConexion = false;
       if (j.igual) return;
-      if (!j.estado || !j.v) { this.almacen = aAlmacen(semilla()); this.pendientes = diferencias({}, this.almacen, [], []); this.guardarLocal(); return this.enviar(); }
+      if (!j.estado || !j.estado.tpl) { this.almacen = aAlmacen(semilla()); this.pendientes = diferencias({}, this.almacen, [], []); this.guardarLocal(); return this.enviar(); }
       this.v = j.v; this.almacen = j.estado; this.guardarLocal(); App.desdeServidor();
     } catch (e) { this.sinConexion = true; App.render(); }
   }
