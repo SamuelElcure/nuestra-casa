@@ -46,9 +46,10 @@ small{font-size:12px}
 .nav{flex:0 0 236px;padding:22px 14px;background:var(--side);display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
 .navlogo{display:flex;align-items:center;gap:10px;padding:0 8px 14px}
 .navlogo div{display:flex;flex-direction:column}.navlogo b{font-size:17px}.navlogo span{font-size:13px;color:var(--mute)}
-.navb{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 10px;border-radius:12px;border:0;background:transparent;font-weight:600;font-size:15px;text-align:left}
-.navb[aria-current=page]{background:rgba(255,255,255,.85);font-weight:800}
-.ico{position:relative;width:28px;height:28px;border-radius:9px;background:#fff;color:var(--main);display:grid;place-items:center;font-weight:800;flex:none}
+.navb{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 10px;border-radius:12px;border:0;background:transparent;font-weight:600;font-size:15px;text-align:left;color:var(--mute)}
+.navb[aria-current=page]{background:rgba(255,255,255,.85);font-weight:800;color:var(--ink)}
+.ico{position:relative;width:32px;height:32px;border-radius:10px;background:#fff;color:var(--main);display:grid;place-items:center;flex:none}
+.navb[aria-current=page] .ico{background:var(--main);color:#fff}
 .punto{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#be185d;border:2px solid #fff}
 .navyo{margin-top:auto;padding:8px}
 .main{flex:1;min-width:0;padding:26px clamp(16px,3vw,36px) 40px;display:flex;flex-direction:column;gap:16px;max-width:1300px}
@@ -84,7 +85,7 @@ small{font-size:12px}
 .mihoy{display:flex;align-items:center;gap:10px;width:100%;padding:12px 16px;border-radius:16px;border:0;background:var(--main);color:#fff;font-weight:800;font-size:15px;text-align:left;box-shadow:0 4px 14px rgba(28,36,51,.12)}
 .mihoy.libre{background:#1d5c3c}.mihoy.tregua{background:#4a5468}
 .presencia{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;border-radius:16px;background:#eaf6ef;color:#1d5c3c;font-size:14px}
-.verde{width:10px;height:10px;border-radius:50%;background:#22a45d;box-shadow:0 0 0 4px rgba(34,164,93,.2);flex:none}
+.punto-verde{width:10px;height:10px;border-radius:50%;background:#22a45d;box-shadow:0 0 0 4px rgba(34,164,93,.2);flex:none}
 .guino{width:40px;height:40px;border-radius:50%;border:0;background:#fff;font-size:20px;line-height:1}
 .guino-grande{min-width:240px;text-align:center;position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);opacity:0;z-index:50;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 28px;border-radius:24px;background:#fff;box-shadow:0 18px 50px rgba(28,36,51,.3);font-weight:800;font-size:18px;color:#1c2433;animation:guino .45s ease forwards;transition:opacity .6s,transform .6s}
 .guino-e{font-size:72px;line-height:1}
@@ -92,6 +93,7 @@ small{font-size:12px}
 @keyframes guino{to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 .b2.rojo{border-color:#f3c4c4;color:#b91c1c}
 .tuto{max-height:calc(100vh - 40px);overflow-y:auto}
+.b2.verde.ancho{align-self:stretch;width:100%;min-width:0;justify-content:center;gap:8px}
 .b2.verde{border-color:#b9d9c8;background:#eaf6ef;color:#1d5c3c;align-self:flex-start}
 .b2[aria-pressed=true]{border-color:var(--main)}
 .b3{min-height:34px;padding:0 12px;border:0;background:#fff;font-size:12px}
@@ -211,8 +213,11 @@ small{font-size:12px}
   #app{flex-direction:column}
   .nav{order:2;position:fixed;bottom:0;left:0;right:0;top:auto;height:auto;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:2px;z-index:10;box-shadow:0 -2px 12px rgba(28,36,51,.08);background:#fff}
   .navlogo,.navyo{display:none}
-  .navb{flex:1;flex-direction:column;gap:2px;min-height:54px;padding:4px 0;justify-content:center;font-size:11px}
-  .navb[aria-current=page]{background:var(--soft)}
+  .navb{flex:1;flex-direction:column;gap:3px;min-height:58px;padding:6px 0 4px;justify-content:center;font-size:11px;min-width:0}
+  .navb[aria-current=page]{background:transparent;color:var(--main)}
+  .navb .ico{width:52px;height:30px;border-radius:999px;background:transparent;color:inherit;transition:background .2s}
+  .navb[aria-current=page] .ico{background:var(--soft);color:var(--main)}
+  .navt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .main{padding:16px 14px calc(96px + env(safe-area-inset-bottom))}
   h1{font-size:27px}
   .card{padding:16px;border-radius:18px}
@@ -230,6 +235,6 @@ small{font-size:12px}
 <body>
 <div id="app"><div class="cargando">Abriendo la casa…</div></div>
 <noscript>Esta app necesita JavaScript.</noscript>
-<script src="app.js?v=1.11.1"></script>
+<script src="app.js?v=1.12.0"></script>
 </body>
 </html>

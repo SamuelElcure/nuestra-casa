@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.11.1';
+const VERSION_APP = '1.12.0';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -687,9 +687,9 @@ const App = {
   },
   cerrarTutorial() { localStorage.setItem('casa.tutorial.' + this.yo, '1'); this.U.tutorial = -1; this.U.pantalla = 'hoy'; window.scrollTo(0, 0); this.render(); },
   vNav(v) {
-    const NAV = [['hoy', 'Hoy', '⌂'], ['cal', 'Calendario', '▦'], ['cuidado', 'Casa', '↻'], ['dinero', 'Dinero', '€'], ['nosotros', 'Nosotros', '♥'], ['ajustes', 'Ajustes', '✿']];
+    const NAV = [['hoy', 'Hoy'], ['cal', 'Calendario'], ['cuidado', 'Casa'], ['dinero', 'Dinero'], ['nosotros', 'Nosotros'], ['ajustes', 'Ajustes']];
     return '<nav class="nav" aria-label="Secciones"><div class="navlogo">' + logo(52) + '<div><b>Nuestra casa</b><span>Samuel y Patricia</span></div></div>'
-      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + n[2] + (n[0] === 'nosotros' && (v.sinLeer.length || v.cambios.nuevos || v.props.paraMi.length || v.props.respondidas.length) ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
+      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + icono(n[0]) + (n[0] === 'nosotros' && (v.sinLeer.length || v.cambios.nuevos || v.props.paraMi.length || v.props.respondidas.length) ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
       + '<div class="navyo"><span class="sub">Estás como <b>' + v.yoNombre + '</b></span></div></nav>';
   },
   vCabecera(v) {
@@ -698,7 +698,7 @@ const App = {
       + '<div class="fila"><button class="b2" aria-label="Actualizar" data-c="' + this.h(() => this.actualizar()) + '">↻ Actualizar</button><button class="b2" ' + (v.sinHistorial ? 'disabled' : '') + ' data-c="' + this.h(v.deshacer) + '">↶ Deshacer</button><button class="b1" data-c="' + this.h(() => this.setState({ verForm: true, verEspacio: false, fSeccion: st.pantalla === 'cuidado' ? 'cada' : 'dia' })) + '">+ Añadir tarea</button></div></div>';
     s = '<button class="mihoy' + (v.miHoy.vacio ? ' libre' : '') + (v.miHoy.tregua ? ' tregua' : '') + '" data-c="' + this.h(v.miHoy.ir) + '"><span class="flex1">' + esc(v.miHoy.texto) + '</span><span aria-hidden="true">→</span></button>' + s;
     const ocultoYo = !!(st.ajustes && st.ajustes.ocultarme && st.ajustes.ocultarme[this.yo]);
-    if (this.U.socialActivo && this.U.otroEnLinea && !ocultoYo) s += '<div class="presencia"><span class="verde" aria-hidden="true"></span><span class="flex1"><b>' + v.otroNombre + '</b> está en la app ahora</span>' + Object.keys(GUINOS).map((k) => '<button class="guino" aria-label="Mandar ' + GUINOS[k].art + '" data-c="' + this.h(() => this.mandarGuino(k)) + '">' + GUINOS[k].e + '</button>').join('') + '</div>';
+    if (this.U.socialActivo && this.U.otroEnLinea && !ocultoYo) s += '<div class="presencia"><span class="punto-verde" aria-hidden="true"></span><span class="flex1"><b>' + v.otroNombre + '</b> está en la app ahora</span>' + Object.keys(GUINOS).map((k) => '<button class="guino" aria-label="Mandar ' + GUINOS[k].art + '" data-c="' + this.h(() => this.mandarGuino(k)) + '">' + GUINOS[k].e + '</button>').join('') + '</div>';
     if (this.U.versionNueva) s += '<button class="notabanner version" data-c="' + this.h(() => this.actualizar()) + '"><span>↻</span> Hay una versión nueva de la app. Toca para actualizar.</button>';
     if (st.aviso) s += '<div class="aviso" role="status"><span>' + esc(st.aviso) + '</span>' + (st.deshacible && st.historial.length ? '<button data-c="' + this.h(v.deshacer) + '">Deshacer</button>' : '') + '<button class="x" aria-label="Cerrar aviso" data-c="' + this.h(() => this.setState({ aviso: '', resalte: '' })) + '">×</button></div>';
     if (st.verForm) {
@@ -723,7 +723,7 @@ const App = {
     s += '<div class="g2"><div class="hero">' + (v.fotoUrl ? '<img src="' + v.fotoUrl + '" alt="Foto de la estación">' : '<svg aria-hidden="true" viewBox="0 0 210 190" class="arte">' + t.arte + '</svg>')
       + '<div class="saludo"><b>Hola, ' + v.yoNombre + '</b><span>' + esc(v.saludo) + '</span></div></div>'
       + '<div class="card centro"><span class="tit-ico">' + CORAZON + v.balanceTitulo + '</span><span>Tareas, invisibles incluidas: <b style="color:#2f5fb3">Samuel ' + v.cargaS + '</b> · <b style="color:#be185d">Patricia ' + v.cargaP + '</b></span>'
-      + '<span style="color:#1d5c3c">Tiempo propio: Samuel ' + v.propioS + ' · Patricia ' + v.propioP + '</span><button class="bote-mini" data-c="' + this.h(() => this.ir('nosotros')) + '"><b>♥ ' + v.bote.total + ' puntos en familia</b><span>' + esc(v.bote.siguiente) + '</span></button><button class="b2 verde" data-c="' + this.h(() => this.setState({ verEspacio: true, verForm: false })) + '">+ Reservar mi tiempo</button></div></div>';
+      + '<span style="color:#1d5c3c">Tiempo propio: Samuel ' + v.propioS + ' · Patricia ' + v.propioP + '</span><button class="bote-mini" data-c="' + this.h(() => this.ir('nosotros')) + '"><b>♥ ' + v.bote.total + ' puntos en familia</b><span>' + esc(v.bote.siguiente) + '</span></button><button class="b2 verde ancho" data-c="' + this.h(() => this.setState({ verEspacio: true, verForm: false })) + '">' + icono('reloj', 18) + ' Reservar mi tiempo</button></div></div>';
     if (st.verEspacio) {
       s += '<div class="card form" style="border:2px solid #3f8f66">' + sel('Cuándo', 'eCuando', st.eCuando, [['una', 'Solo el ' + this.nombreDia(st.fecha)], ['semanal', 'Cada ' + new Intl.DateTimeFormat('es-ES', { weekday: 'long', timeZone: 'UTC' }).format(this.d(st.fecha))]], this)
         + sel('Desde', 'eDesde', st.eDesde, v.horas.map((h) => [h, h]), this) + sel('Hasta', 'eHasta', st.eHasta, v.horas.map((h) => [h, h]), this)
@@ -873,7 +873,7 @@ const App = {
       + '<button class="b1 rosa" data-c="' + this.h(() => { const tx = (this.U.notaTexto || '').trim() || 'Gracias por cuidar tanto la casa esta semana.'; this.mandarNota(tx); this.setState({ notaEnviada: true, notaTexto: '', aviso: 'Nota enviada a ' + v.otroNombre + '. Le aparecerá al abrir la app.', deshacible: false }); }) + '">' + (st.notaEnviada ? 'Nota enviada a ' + v.otroNombre + ' ♥' : 'Enviar a ' + v.otroNombre + ' ♥') + '</button></div>';
     s += '<div class="card"><h2>Notas que te han dejado</h2>' + (v.misNotas.length ? v.misNotas.map((n) => '<button class="notamini" style="background:' + n.papel + '" data-c="' + this.h(n.abrir) + '"><span style="font-family:' + n.letra + '">' + esc(n.texto) + '</span><small class="sub">' + n.de + ' · ' + n.fecha + (n.leida ? '' : ' · nueva') + '</small></button>').join('') : '<span class="sub">Aún no te han dejado ninguna. Cuando llegue, la verás aquí y en Hoy.</span>') + '</div></div>';
     s += '<div class="col"><div class="card"><h2>Cómo nos organizamos</h2>' + v.consejos.map((c) => '<div class="cons"><b>' + c.titulo + '</b><br><span>' + c.texto + '</span></div>').join('') + '<small class="sub">Fuentes: «Guía práctica de corresponsabilidad familiar» del Govern de les Illes Balears (2018) y el método Fair Play de Eve Rodsky.</small></div>'
-      + '<div class="card" style="background:#eaf6ef"><h2 style="color:#1d5c3c">Tiempo para cada uno</h2><span>Esta semana: Samuel ' + v.propioS + ' · Patricia ' + v.propioP + '. Al repartir tareas, este tiempo no se toca.</span>' + v.espaciosSemana.map((e) => '<span class="fuerte" style="color:' + e.color + '">' + esc(e.texto) + '</span>').join('') + '<button class="b2 verde" data-c="' + this.h(() => { this.setState({ pantalla: 'hoy', verEspacio: true, verForm: false }); window.scrollTo(0, 0); }) + '">+ Reservar mi tiempo</button></div></div></div>';
+      + '<div class="card" style="background:#eaf6ef"><h2 style="color:#1d5c3c">Tiempo para cada uno</h2><span>Esta semana: Samuel ' + v.propioS + ' · Patricia ' + v.propioP + '. Al repartir tareas, este tiempo no se toca.</span>' + v.espaciosSemana.map((e) => '<span class="fuerte" style="color:' + e.color + '">' + esc(e.texto) + '</span>').join('') + '<button class="b2 verde ancho" data-c="' + this.h(() => { this.setState({ pantalla: 'hoy', verEspacio: true, verForm: false }); window.scrollTo(0, 0); }) + '">' + icono('reloj', 18) + ' Reservar mi tiempo</button></div></div></div>';
     if (v.notaAbierta) { const n = v.notaAbierta; s += '<div class="velo" data-c="' + this.h(() => this.setState({ notaAbierta: '' })) + '"><div class="papel grande" style="background:' + v.PAP[n.papel || 0][1] + '"><span style="font-family:' + v.LET[n.letra || 0] + '">' + esc(n.texto) + '</span><span style="font-family:' + v.LET[n.letra || 0] + ';font-size:21px;color:#4a5468">' + NOM[n.de] + ' · para ' + NOM[n.para] + '</span></div><span>Toca para cerrar</span></div>'; }
     return s;
   },
@@ -1004,6 +1004,16 @@ function chipH(tk, app) { return '<button class="chip" style="background:' + tk.
 function copiar(t) { try { navigator.clipboard.writeText(t); } catch (e) { /* nada */ } }
 const LOGO_SVG = '<svg aria-hidden="true" viewBox="0 0 336 392" height="ALTO" fill="none" stroke="currentColor"><polygon points="168,12 324,102 324,290 168,380 12,290 12,102" stroke-width="16"></polygon><text x="88" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">P</text><text x="248" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">S</text><path transform="translate(168 200) scale(2.6) translate(-12 -12)" d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z" fill="#be185d" stroke="none"></path></svg>';
 const logo = (alto) => LOGO_SVG.replace('ALTO', String(alto));
+const ICONOS = {
+  hoy: '<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>',
+  cal: '<rect x="3" y="4.5" width="18" height="17" rx="2.5"></rect><path d="M16 2.5v4M8 2.5v4M3 10h18"></path><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"></path>',
+  cuidado: '<path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9v11.5h14V9"></path><path d="M10 20.5v-5.5h4v5.5"></path>',
+  dinero: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"></path><path d="M21 9h-4.5a2.5 2.5 0 0 0 0 5H21z"></path>',
+  nosotros: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>',
+  ajustes: '<path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"></path>',
+  reloj: '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>'
+};
+const icono = (k, tam) => '<svg aria-hidden="true" width="' + (tam || 22) + '" height="' + (tam || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + ICONOS[k] + '</svg>';
 const CORAZON = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#be185d"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"></path></svg>';
 
 // ---------- ayuda abajo al pasar el ratón (en el móvil, manteniendo pulsado) ----------
@@ -1039,7 +1049,7 @@ const AYUDA = [
   [/^Retirarla/, 'Anula tu propuesta antes de que responda.'],
   [/^Entendido/, 'Quita el aviso.'],
   [/^Mejor mañana/, 'Mueve esta tarea al día siguiente.'],
-  [/^\+ Reservar mi tiempo/, 'Aparta un rato solo para ti. El reparto no lo toca y sale en verde en el calendario.'],
+  [/Reservar mi tiempo/, 'Aparta un rato solo para ti. El reparto no lo toca y sale en verde en el calendario.'],
   [/^¿Tengo 10 minutos/, 'Te propone el siguiente paso pequeño que puedes hacer ahora.'],
   [/^Pasar lo que puede esperar/, 'Mueve a mañana lo de hoy que no es urgente.'],
   [/^Pedir una mano/, 'Le manda una nota al otro pidiéndole ayuda con algo tuyo.'],
@@ -1074,7 +1084,7 @@ function textoAyuda(el) {
   if (!el) return '';
   if (el.dataset && el.dataset.ayuda) return el.dataset.ayuda;
   const c = el.classList || { contains: () => false }, t = ((el.getAttribute && el.getAttribute('aria-label')) || el.textContent || '').trim().replace(/\s+/g, ' ');
-  const clave = c.contains('navb') ? 'navb:' + t.replace(/^\S+\s*/, '') : c.contains('check') ? 'check:' + t : c.contains('paso') ? 'paso:' + t : c.contains('chip') ? 'chip:' + t : c.contains('diacab') || c.contains('mcell') ? 'dia:' + t : c.contains('quien') ? 'quien:' + t : t;
+  const clave = c.contains('navb') ? 'navb:' + t : c.contains('check') ? 'check:' + t : c.contains('paso') ? 'paso:' + t : c.contains('chip') ? 'chip:' + t : c.contains('diacab') || c.contains('mcell') ? 'dia:' + t : c.contains('quien') ? 'quien:' + t : t;
   const m = AYUDA.find((a) => a[0].test(clave));
   return m ? m[1] : '';
 }
