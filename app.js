@@ -3,8 +3,8 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.6.0';
-const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas'];
+const VERSION_APP = '1.7.0';
+const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
 const ptsDe = (min) => Math.max(1, Math.round(min / 5));
@@ -48,7 +48,7 @@ function semilla() {
     ],
     ov: {}, extras: [], ocultas: {}, prog: {}, hechas: {}, modo: { S: 'tiron', P: 'ratos' }, modoDia: {}, espacios: [], gastos: [], fijos: [], notas: [],
     presupuesto: { activo: false, importe: 400 }, fotos: {}, tema: 'auto', ajustes: { correo: { S: '', P: '' }, avisoCorreo: { S: false, P: false } },
-    puntos: {}, canjes: [], festivos: Object.assign({}, FEST), treguas: {},
+    puntos: {}, canjes: [], festivos: Object.assign({}, FEST), treguas: {}, registro: {},
     premios: [{ id: 1, n: 'Peli y palomitas en casa', p: 60 }, { id: 2, n: 'Desayuno especial juntos', p: 100 }, { id: 3, n: 'Cena fuera los dos', p: 200 }, { id: 4, n: 'Excursión de domingo', p: 300 }]
   };
 }
@@ -208,16 +208,24 @@ const App = {
   carga(lista, p) { return lista.filter((t) => t.quien === p || t.quien === 'J').reduce((a, t) => a + t.min, 0); },
   cargaPer(st, p) { return Math.round(st.periodicas.reduce((a, x) => a + (x.partes ? x.partes.filter((y) => y.quien === p).reduce((b, y) => b + y.min * 7 / x.cada, 0) : ((x.quien === p || x.quien === 'J') ? x.min * 7 / x.cada : 0)), 0)); },
   cargaSemana(st, s, p) { const l = [0, 1, 2, 3, 4, 5, 6].map((i) => this.del(st, this.mas(this.lunes(s), i))).reduce((a, x) => a.concat(x), []); return this.carga(l, p) + this.cargaPer(st, p); },
-  guardar(cambios, aviso) {
+  guardar(cambios, aviso, paraRegistro) {
     const st = this.full(), foto = {};
-    Object.keys(cambios).filter((c) => CLAVES.includes(c)).forEach((c) => { foto[c] = clon(st[c]); });
-    this.setState(Object.assign({ historial: st.historial.concat([foto]).slice(-50), aviso: aviso, deshacible: true, resalte: '' }, cambios));
+    Object.keys(cambios).filter((c) => CLAVES.includes(c) && c !== 'registro' && c !== 'notas').forEach((c) => { foto[c] = clon(st[c]); });
+    if (cambios.notas) foto.notas = clon(st.notas);
+    this.setState(Object.assign({ historial: st.historial.concat([foto]).slice(-50), aviso: aviso, deshacible: true, resalte: '' }, cambios, this.apunte(st, paraRegistro || aviso)));
+  },
+  apunte(st, texto) {
+    // Añade una línea al buzón de cambios (solo esa clave, sin tocar las del otro) y borra las de hace más de 30 días.
+    const reg = Object.assign({}, st.registro || {}), limite = new Date(Date.now() - 30 * 864e5).toISOString();
+    Object.keys(reg).forEach((k) => { if (!reg[k] || reg[k].fecha < limite) delete reg[k]; });
+    reg[String(nid())] = { quien: this.yo, texto: texto, fecha: new Date().toISOString() };
+    return { registro: reg };
   },
   deshacer() {
     const st = this.full();
     if (!st.historial.length) return;
     const u = st.historial[st.historial.length - 1];
-    this.setState(Object.assign({}, u, { historial: st.historial.slice(0, -1), resalte: '', deshacible: false, aviso: st.historial.length > 1 ? 'Cambio deshecho. Quedan ' + (st.historial.length - 1) + ' por deshacer.' : 'Cambio deshecho.' }));
+    this.setState(Object.assign({}, u, this.apunte(st, 'Ha deshecho un cambio.'), { historial: st.historial.slice(0, -1), resalte: '', deshacible: false, aviso: st.historial.length > 1 ? 'Cambio deshecho. Quedan ' + (st.historial.length - 1) + ' por deshacer.' : 'Cambio deshecho.' }));
   },
   info(aviso) { this.setState({ aviso: aviso, deshacible: false }); },
   ir(p) { this.setState({ pantalla: p, verForm: false, verEspacio: false, verFijo: false }); window.scrollTo(0, 0); },
@@ -225,6 +233,13 @@ const App = {
   modoDe(st, p) { return st.modoDia[st.fecha + '|' + p] || st.modo[p]; },
   hechaYa(st, t) { const ps = this.pasosDe(t.n), h = st.prog[t.key] || []; return !!st.hechas[t.key] || (!!ps && ps.every((x, i) => h[i])); },
   mover(s, t) { const st = this.full(), nuevo = t.quien === 'S' ? 'P' : 'S', ov = Object.assign({}, st.ov); ov[t.key] = nuevo; this.guardar({ ov: ov }, '«' + t.n + '» del ' + this.nombreDia(s) + ' pasa a ' + NOM[nuevo] + '.'); },
+  tomar(s, t, hecha) {
+    const st = this.full(), yo = this.yo, otro = yo === 'S' ? 'P' : 'S', ov = Object.assign({}, st.ov); ov[t.key] = yo;
+    const cambios = { ov: ov }, pt = ptsDe(t.min);
+    if (hecha) { const hh = Object.assign({}, st.hechas), pu = Object.assign({}, st.puntos); hh[t.key] = true; pu['h|' + t.key] = { f: s, q: yo, n: t.n, p: pt }; cambios.hechas = hh; cambios.puntos = pu; }
+    cambios.notas = st.notas.concat([{ id: nid(), de: yo, para: otro, texto: hecha ? NOM[yo] + ' ha hecho «' + t.n + '» por ti ♥' : NOM[yo] + ' se encarga de «' + t.n + '» el ' + this.nombreDia(s) + '. Tú descansa de esa ♥', papel: 0, letra: 0, tipo: 'ayuda', fecha: new Date().toISOString(), leida: false }]);
+    this.guardar(cambios, hecha ? '«' + t.n + '» hecha por ti en lugar de ' + NOM[otro] + '. +' + pt + ' puntos. Le llega un aviso.' : 'Te encargas tú de «' + t.n + '» el ' + this.nombreDia(s) + '. A ' + NOM[otro] + ' le llega un aviso.', hecha ? 'Ha hecho «' + t.n + '» por ' + NOM[otro] + ' (' + this.nombreDia(s) + ').' : 'Se encarga de «' + t.n + '» en lugar de ' + NOM[otro] + ' (' + this.nombreDia(s) + ').');
+  },
   posponerVarias(s, lista, aviso) {
     const st = this.full(), sig = this.mas(s, 1), ocultas = Object.assign({}, st.ocultas), extras = st.extras.slice();
     lista.forEach((t) => {
@@ -266,11 +281,12 @@ const App = {
     this.guardar(Object.assign({ periodicas: st.periodicas.concat([p]) }, cierre), '«' + n + '» añadida a ' + (p.tipo === 'invisible' ? 'tareas invisibles' : 'cada cierto tiempo') + ', ' + p.texto + ', para ' + nq + '.');
   },
   periodicaHecha(p, iParte) {
-    const st = this.full(), hoy = hoyReal();
+    const st = this.full(), hoy = hoyReal(), yo = this.yo, otro = yo === 'S' ? 'P' : 'S';
     const pu = Object.assign({}, st.puntos);
-    if (iParte !== undefined) { const y = p.partes[iParte], pt = ptsDe(y.min); pu['c|' + p.id + '.' + iParte + '|' + hoy] = { f: hoy, q: y.quien, n: y.n, p: pt }; return this.guardar({ puntos: pu, periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { partes: x.partes.map((z, j) => j === iParte ? Object.assign({}, z, { ultima: hoy }) : z) }) : x) }, '«' + y.n + '» hecho hoy. +' + pt + ' puntos al bote.'); }
-    const pt = ptsDe(p.min); pu['c|' + p.id + '|' + hoy] = { f: hoy, q: p.quien, n: p.n, p: pt };
-    this.guardar({ puntos: pu, periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { ultima: hoy }) : x) }, '«' + p.n + '»: hecho hoy. +' + pt + ' puntos al bote.');
+    const porTi = (duenio, n) => duenio === otro ? { notas: st.notas.concat([{ id: nid(), de: yo, para: otro, texto: NOM[yo] + ' ha hecho «' + n + '» por ti ♥', papel: 0, letra: 0, tipo: 'ayuda', fecha: new Date().toISOString(), leida: false }]) } : {};
+    if (iParte !== undefined) { const y = p.partes[iParte], pt = ptsDe(y.min); pu['c|' + p.id + '.' + iParte + '|' + hoy] = { f: hoy, q: yo, n: y.n, p: pt }; return this.guardar(Object.assign({ puntos: pu, periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { partes: x.partes.map((z, j) => j === iParte ? Object.assign({}, z, { ultima: hoy }) : z) }) : x) }, porTi(y.quien, y.n)), '«' + y.n + '» hecho hoy. +' + pt + ' puntos al bote.' + (y.quien === otro ? ' A ' + NOM[otro] + ' le llega un aviso.' : '')); }
+    const pt = ptsDe(p.min); pu['c|' + p.id + '|' + hoy] = { f: hoy, q: yo, n: p.n, p: pt };
+    this.guardar(Object.assign({ puntos: pu, periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { ultima: hoy }) : x) }, porTi(p.quien, p.n)), '«' + p.n + '»: hecho hoy. +' + pt + ' puntos al bote.' + (p.quien === otro ? ' A ' + NOM[otro] + ' le llega un aviso.' : ''));
   },
   quitarPeriodica(p) { const st = this.full(); this.guardar({ periodicas: st.periodicas.filter((x) => x.id !== p.id) }, '«' + p.n + '» quitada.'); },
   mandarNota(texto, tipo) {
@@ -305,7 +321,7 @@ const App = {
         fondo: resta > 1 ? '#f2f4f9' : '#fff4dc', colEstado: resta > 1 ? '#4a5468' : '#8a5a00', pct: sinDato ? '0%' : Math.min(100, Math.round(n / p.cada * 100)) + '%', barra: resta > 1 ? '#9fb3d1' : '#e0a031',
         partes: (p.partes || []).map((y, j) => { const dn = y.ultima ? diasDesde(y.ultima) : null; return { texto: NOM[y.quien] + ': ' + y.n, hace: dn === null ? 'sin apuntar' : dn <= 0 ? 'hoy' : dn === 1 ? 'ayer' : 'hace ' + dn + ' días', color: COL[y.quien][1], hecho: () => this.periodicaHecha(p, j) }; }),
         hecho: () => this.periodicaHecha(p), quitar: () => this.quitarPeriodica(p), editar: () => this.abrirEditorPer(p),
-        mover: () => { if (p.fija || p.partes) return this.info(p.fija ? 'La gata es siempre de Samuel.' : 'Esta se reparte por partes.'); const nq = p.quien === 'S' ? 'P' : 'S'; this.guardar({ periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { quien: nq }) : x) }, '«' + p.n + '» pasa a ' + NOM[nq] + '.'); } };
+        mover: () => { if (p.fija || p.partes) return this.info(p.fija ? 'La gata es siempre de Samuel.' : 'Esta se reparte por partes.'); if (p.quien !== this.yo && p.quien !== 'J') return this.info('Esta es de ' + NOM[p.quien] + '. Solo ' + (p.quien === 'P' ? 'ella' : 'él') + ' puede pasarla.'); const nq = p.quien === 'S' ? 'P' : 'S'; this.guardar({ periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { quien: nq }) : x) }, '«' + p.n + '» pasa a ' + NOM[nq] + '.'); } };
     };
     const hoyL = this.del(st, st.fecha);
     const diaCols = ['S', 'P'].map((p) => {
@@ -321,6 +337,7 @@ const App = {
       return { p: p, nombre: NOM[p], color: COL[p][1], colorSuave: COL[p][0], otro: NOM[o], total: hm(this.carga(l, p)), vacio: !l.length,
         tregua: !!(st.treguas || {})[p + '|' + st.fecha],
         cambiarTregua: () => {
+          if (p !== this.yo) return this.info('La tregua la pone cada uno en su columna.');
           const tr = Object.assign({}, st.treguas || {}), k = p + '|' + st.fecha;
           if (tr[k]) { delete tr[k]; return this.guardar({ treguas: tr }, 'Tregua quitada: las tareas de hoy vuelven a ser de hoy.'); }
           if (p !== this.yo) { tr[k] = true; return this.guardar({ treguas: tr }, NOM[p] + ' en tregua hoy: sus tareas quedan para cuando pueda.'); }
@@ -335,7 +352,7 @@ const App = {
         })), []),
         esRatos: m === 'ratos', esPoco: m === 'poco', consejo: consejo, consejoFondo: m === 'poco' ? '#eaf6ef' : m === 'ratos' ? '#fff7e6' : '#eef2f8', esYo: p === this.yo,
         modos: [['tiron', 'Del tirón'], ['ratos', 'A ratitos'], ['poco', 'Poco tiempo']].map((x) => ({ n: x[1], activo: m === x[0],
-          elegir: () => { const md = Object.assign({}, st.modoDia); md[st.fecha + '|' + p] = x[0]; this.guardar({ modoDia: md }, NOM[p] + ' hoy: ' + x[1].toLowerCase() + '.'); } })),
+          elegir: () => { if (p !== this.yo) return this.info('Cada uno elige cómo hace su día.'); const md = Object.assign({}, st.modoDia); md[st.fecha + '|' + p] = x[0]; this.guardar({ modoDia: md }, NOM[p] + ' hoy: ' + x[1].toLowerCase() + '.'); } })),
         resto: () => puedeEsperar.length ? this.posponerVarias(st.fecha, puedeEsperar, 'Pasa a mañana: ' + puedeEsperar.map((x) => x.n.toLowerCase()).join(', ') + '. Sin problema.') : this.info('No queda nada que pueda esperar.'),
         mano: () => { this.mandarNota('Hoy voy justo de tiempo. ¿Me echas una mano con algo de lo mío? Otro día te la echo yo.', 'mano'); this.info('Le ha llegado a ' + NOM[o] + ': «Hoy voy justo de tiempo. ¿Me echas una mano?»'); },
         ratito: () => { for (const x of l) { const ps = this.pasosDe(x.n), h = st.prog[x.key] || []; if (ps) { const i = ps.findIndex((y, j) => !h[j]); if (i >= 0 && !st.hechas[x.key]) return this.setState({ resalte: x.key, deshacible: false, aviso: 'Un ratito: «' + ps[i] + '» de ' + x.n.toLowerCase() + '. Con eso ya avanzas.' }); } else if (!st.hechas[x.key]) return this.setState({ resalte: x.key, deshacible: false, aviso: 'Un ratito: «' + x.n + '».' }); } this.info('No queda nada pendiente hoy. A descansar.'); },
@@ -348,12 +365,13 @@ const App = {
               marcar: () => { const pr = Object.assign({}, st.prog), arr = (pr[x.key] || []).slice(); for (let j = 0; j < ps.length; j++) arr[j] = !!arr[j]; arr[i] = !arr[i]; pr[x.key] = arr; const k2 = arr.filter(Boolean).length, pu = Object.assign({}, st.puntos), pk = 'p|' + x.key + '|' + i, pt = Math.max(1, Math.round(ptsDe(x.min) / ps.length)); if (arr[i]) pu[pk] = { f: st.fecha, q: x.quien, n: x.n + ' · ' + y, p: pt }; else delete pu[pk]; this.guardar({ prog: pr, puntos: pu }, k2 === ps.length ? '«' + x.n + '» terminada. Bien hecho.' : '«' + y + '» ' + (arr[i] ? 'hecho, +' + pt + ' puntos' : 'desmarcado') + ': llevas ' + k2 + ' de ' + ps.length + '.'); } })),
             progreso: ps ? (nh === ps.length ? 'Terminada' : nh ? 'Llevas ' + nh + ' de ' + ps.length + '. Cuenta igual.' : 'Sin empezar') : '', conPasos: !!ps,
             otro: x.quien === 'S' ? 'Patricia' : 'Samuel', mover: () => this.mover(st.fecha, x), esJ: x.quien === 'J',
+            esMia: x.quien === this.yo || x.quien === 'J', duenio: NOM[x.quien], tomar: () => this.tomar(st.fecha, x, false), hechoPorMi: () => this.tomar(st.fecha, x, true),
             editar: () => this.abrirEditor(x),
             puedePosponer: x.n !== 'Cena' && x.n !== 'Loza', posponer: () => this.posponerVarias(st.fecha, [x], '«' + x.n + '» pasa al ' + this.nombreDia(this.mas(st.fecha, 1)) + '. Sin problema.') };
         })
       };
     });
-    const chip = (s) => (x) => ({ n: x.n + (x.quien === 'J' ? ' · juntos' : ''), min: x.min, bg: COL[x.quien][0], fg: COL[x.quien][1], hecha: this.hechaYa(st, x), mover: () => x.quien === 'J' ? this.info('Esta la hacen juntos.') : this.mover(s, x) });
+    const chip = (s) => (x) => ({ n: x.n + (x.quien === 'J' ? ' · juntos' : ''), min: x.min, bg: COL[x.quien][0], fg: COL[x.quien][1], hecha: this.hechaYa(st, x), mover: () => x.quien === 'J' ? this.info('Esta la hacen juntos.') : x.quien === this.yo ? this.mover(s, x) : this.tomar(s, x, false), esMia: x.quien === this.yo });
     const primero = this.k(new Date(Date.UTC(fD.getUTCFullYear(), fD.getUTCMonth(), 1, 12))), ini = this.lunes(primero), mes = [];
     for (let w = 0; w < 6; w++) { const ds = []; for (let i = 0; i < 7; i++) { const s = this.mas(ini, w * 7 + i), l = this.del(st, s), f = this.d(s), es = this.espDel(st, s);
       ds.push({ num: f.getUTCDate(), hoy: s === hoy, tag: st.festivos[s] ? 'Festivo' : '', mS: hm(this.carga(l, 'S')), mP: hm(this.carga(l, 'P')), esp: es.length ? 'Tiempo de ' + es.map((e) => NOM[e.quien]).join(' y ') : '', fuera: f.getUTCMonth() !== fD.getUTCMonth(), abrir: () => { this.setState({ pantalla: 'hoy', fecha: s }); window.scrollTo(0, 0); } }); }
@@ -384,6 +402,14 @@ const App = {
       deshacer: () => this.deshacer(), sinHistorial: st.historial.length === 0,
       fotoUrl: Fotos.url(st.fotos[estKey]),
       saludo: 'Hoy tienes ' + hm(this.carga(hoyL, this.yo)) + ' de tareas' + (espHoy.some((e) => e.quien === this.yo) ? ' y un rato para ti.' : '.'),
+      cambios: (() => {
+        const visto = localStorage.getItem('casa.visto.' + this.yo) || '', otroK = this.yo === 'S' ? 'P' : 'S';
+        const lista = Object.keys(st.registro || {}).map((k) => st.registro[k]).filter(Boolean).sort((a, b) => b.fecha.localeCompare(a.fecha));
+        const nuevos = lista.filter((r) => r.quien === otroK && r.fecha > visto);
+        const fmtF = (f) => new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(f));
+        return { nuevos: nuevos.length, de: NOM[otroK], lista: lista.slice(0, 40).map((r) => ({ quien: NOM[r.quien], color: COL[r.quien][1], texto: r.texto, fecha: fmtF(r.fecha), nuevo: r.quien === otroK && r.fecha > visto })),
+          visto: () => { localStorage.setItem('casa.visto.' + this.yo, new Date().toISOString()); this.render(); } };
+      })(),
       bote: (() => { const gan = Object.keys(st.puntos || {}).map((k) => st.puntos[k]), total = gan.reduce((a, x) => a + (x.p || 0), 0) - st.canjes.reduce((a, c) => a + c.p, 0), sem = gan.filter((x) => x.f >= lun && x.f <= semL[6]).reduce((a, x) => a + (x.p || 0), 0);
         const prem = st.premios.slice().sort((a, b) => a.p - b.p), sig = prem.find((x) => x.p > total);
         return { total: total, semana: sem, siguiente: sig ? 'Faltan ' + (sig.p - total) + ' para «' + sig.n + '»' : prem.length ? 'Ya pueden canjear cualquier premio' : 'Añadan un premio',
@@ -536,6 +562,8 @@ const App = {
       ['dinero', () => tarjeta('Gastos fijos'), 'Gastos fijos', 'Alquiler, luz, agua… se suman cada mes. Pueden ir a medias o a nombre de uno.'],
       ['dinero', () => tarjeta('kakebo'), 'Cierre de mes', 'Tres preguntas para pensar juntos a fin de mes, sin reproches.'],
       ['nosotros', () => q('.bote'), 'El bote de los dos', 'Los puntos que han juntado y los premios. Al canjear uno, al otro le llega una nota.'],
+      ['nosotros', () => q('#buzon'), 'Buzón de cambios', 'Aquí ves lo que cada uno ha cambiado en la app. Cuando ' + o + ' cambie algo, te sale un aviso en Hoy.'],
+      ['hoy', () => { const c = Array.from(document.querySelectorAll('.persona')).find((e) => e.textContent === o); return c ? c.closest('.card') : null; }, 'La columna de ' + o, 'Ves todo lo suyo, pero solo marca cada uno lo propio. Si haces algo suyo, pulsa «Lo hago yo» o «Ya lo he hecho yo»: se lo apunta a tu nombre y le llega un aviso.'],
       ['nosotros', () => tarjeta('Una nota para'), 'Una nota para ' + o, 'Escríbela con letra a mano y elige el papel. Le aparece en su app al abrirla.'],
       ['nosotros', () => tarjeta('Notas que te han dejado'), 'Tus notas', 'Aquí guardas las que te deja ' + o + '. Las nuevas también avisan en Hoy.'],
       ['nosotros', () => tarjeta('Cómo nos organizamos'), 'Consejos', 'Los consejos de corresponsabilidad, con sus fuentes.'],
@@ -581,7 +609,7 @@ const App = {
   vNav(v) {
     const NAV = [['hoy', 'Hoy', '⌂'], ['cal', 'Calendario', '▦'], ['cuidado', 'Casa', '↻'], ['dinero', 'Dinero', '€'], ['nosotros', 'Nosotros', '♥'], ['ajustes', 'Ajustes', '✿']];
     return '<nav class="nav" aria-label="Secciones"><div class="navlogo">' + logo(52) + '<div><b>Nuestra casa</b><span>Samuel y Patricia</span></div></div>'
-      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + n[2] + (n[0] === 'nosotros' && v.sinLeer.length ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
+      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + n[2] + (n[0] === 'nosotros' && (v.sinLeer.length || v.cambios.nuevos) ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
       + '<div class="navyo"><span class="sub">Estás como <b>' + v.yoNombre + '</b></span></div></nav>';
   },
   vCabecera(v) {
@@ -604,6 +632,7 @@ const App = {
   vHoy(v) {
     const st = v.st, t = v.t;
     let s = '';
+    if (v.cambios.nuevos) s += '<button class="notabanner cambios" data-c="' + this.h(() => { this.ir('nosotros'); setTimeout(() => { const el = document.getElementById('buzon'); if (el) el.scrollIntoView({ block: 'start' }); }, 50); }) + '"><span>↻</span> ' + v.cambios.de + ' ha hecho ' + v.cambios.nuevos + (v.cambios.nuevos === 1 ? ' cambio' : ' cambios') + ' en la app. Toca para verlos.</button>';
     v.sinLeer.forEach((n) => { s += '<button class="notabanner" data-c="' + this.h(() => { n.abrir(); this.ir('nosotros'); }) + '"><span>♥</span> ' + (n.mano ? n.de + ' te pide una mano' : n.tregua ? n.de + ' va en tregua hoy' : 'Tienes una nota de ' + n.de) + '. Tócala para leerla.</button>'; });
     s += '<div class="g2"><div class="hero">' + (v.fotoUrl ? '<img src="' + v.fotoUrl + '" alt="Foto de la estación">' : '<svg aria-hidden="true" viewBox="0 0 210 190" class="arte">' + t.arte + '</svg>')
       + '<div class="saludo"><b>Hola, ' + v.yoNombre + '</b><span>' + esc(v.saludo) + '</span></div></div>'
@@ -619,19 +648,20 @@ const App = {
     s += '<div class="cab2"><div class="fila"><button class="b2 cuad" aria-label="Día anterior" data-c="' + this.h(() => this.setState({ fecha: this.mas(st.fecha, -1) })) + '">‹</button><button class="b2" data-c="' + this.h(() => this.setState({ fecha: hoyReal() })) + '">Hoy</button><button class="b2 cuad" aria-label="Día siguiente" data-c="' + this.h(() => this.setState({ fecha: this.mas(st.fecha, 1) })) + '">›</button></div><span class="sub">Toca «Pasar» si hoy le viene mejor al otro. Todo se puede deshacer.</span></div>';
     s += '<div class="g2">' + v.diaCols.map((c) => {
       let x = '<div class="card"><div class="entre"><span class="persona" style="color:' + c.color + '">' + c.nombre + '</span><span class="sub fuerte">' + c.total + ' hoy</span></div>'
-        + '<div class="seg" role="group" aria-label="Cómo lo hago hoy">' + c.modos.map((m) => '<button aria-pressed="' + m.activo + '" style="' + (m.activo ? 'color:' + c.color : '') + '" data-c="' + this.h(m.elegir) + '">' + m.n + '</button>').join('') + '</div>'
-        + '<button class="b2 peq tregua" aria-pressed="' + c.tregua + '" data-c="' + this.h(c.cambiarTregua) + '">' + (c.tregua ? '🕊 En tregua hoy · quitar' : '🕊 Tregua') + '</button>'
+        + '<div class="seg" role="group" aria-label="Cómo lo hago hoy">' + c.modos.map((m) => '<button aria-pressed="' + m.activo + '" ' + (c.esYo ? '' : 'disabled ') + 'style="' + (m.activo ? 'color:' + c.color : '') + '" data-c="' + this.h(m.elegir) + '">' + m.n + '</button>').join('') + '</div>'
+        + (c.esYo ? '<button class="b2 peq tregua" aria-pressed="' + c.tregua + '" data-c="' + this.h(c.cambiarTregua) + '">' + (c.tregua ? '🕊 En tregua hoy · quitar' : '🕊 Tregua') + '</button>' : (c.tregua ? '<span class="b2 peq tregua" aria-pressed="true">🕊 ' + c.nombre + ' está en tregua hoy</span>' : ''))
         + (c.tregua ? '<div class="consejo" style="background:#eef2f8">' + c.nombre + ' está en tregua: hoy el trabajo manda. Hará sus cosas, pero quizá otro día. Sin prisa y sin pasárselas a nadie.</div>' : '<div class="consejo" style="background:' + c.consejoFondo + '">' + esc(c.consejo) + '</div>');
       if (c.tregua && c.tareas.length) x += '<small class="eti">LO HARÁ CUANDO PUEDA</small>';
-      if (c.esPoco && !c.tregua) x += '<div class="fila"><button class="b2 peq" data-c="' + this.h(c.resto) + '">Pasar lo que puede esperar a mañana</button>' + (c.esYo ? '<button class="b2 peq" data-c="' + this.h(c.mano) + '">Pedir una mano a ' + c.otro + '</button>' : '') + '</div>';
-      if (c.esRatos && !c.tregua) x += '<button class="b3" style="background:' + c.colorSuave + ';color:' + c.color + ';align-self:flex-start" data-c="' + this.h(c.ratito) + '">¿Tengo 10 minutos? Dime qué hago</button>';
+      if (c.esPoco && !c.tregua && c.esYo) x += '<div class="fila"><button class="b2 peq" data-c="' + this.h(c.resto) + '">Pasar lo que puede esperar a mañana</button>' + (c.esYo ? '<button class="b2 peq" data-c="' + this.h(c.mano) + '">Pedir una mano a ' + c.otro + '</button>' : '') + '</div>';
+      if (c.esRatos && !c.tregua && c.esYo) x += '<button class="b3" style="background:' + c.colorSuave + ';color:' + c.color + ';align-self:flex-start" data-c="' + this.h(c.ratito) + '">¿Tengo 10 minutos? Dime qué hago</button>';
       x += c.tareas.map((tk) => '<div class="tarea' + (tk.resalte ? ' resalte' : '') + '" style="background:' + tk.bg + ';opacity:' + (tk.atenuada || c.tregua ? 0.6 : 1) + '"><div class="fila nw">'
-        + (tk.conPasos ? '' : '<button class="check" aria-label="Marcar ' + esc(tk.n) + ' como hecha" aria-pressed="' + tk.hecha + '" style="border-color:' + tk.fg + ';background:' + (tk.hecha ? tk.fg : '#fff') + '" data-c="' + this.h(tk.marcar) + '">' + (tk.hecha ? '✓' : '') + '</button>')
+        + (tk.conPasos ? '' : tk.esMia ? '<button class="check" aria-label="Marcar ' + esc(tk.n) + ' como hecha" aria-pressed="' + tk.hecha + '" style="border-color:' + tk.fg + ';background:' + (tk.hecha ? tk.fg : '#fff') + '" data-c="' + this.h(tk.marcar) + '">' + (tk.hecha ? '✓' : '') + '</button>' : '<span class="check solo" aria-hidden="true" style="border-color:' + tk.fg + ';background:' + (tk.hecha ? tk.fg : 'transparent') + '">' + (tk.hecha ? '✓' : '') + '</span>')
         + '<span class="tnom"><b style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</b><small>' + esc(tk.sub) + '</small></span><b style="color:' + tk.fg + '">' + tk.min + '′</b></div>'
-        + (tk.conPasos ? '<div class="fila">' + tk.pasos.map((p) => '<button class="paso" aria-pressed="' + p.hecho + '" style="' + (p.hecho ? 'background:' + tk.fg + ';border-color:' + tk.fg + ';color:#fff' : '') + '" data-c="' + this.h(p.marcar) + '">' + p.n + '</button>').join('') + '</div><small class="fuerte">' + tk.progreso + '</small>' : '')
-        + '<div class="fila">' + (tk.esJ ? '' : '<button class="b3" data-c="' + this.h(tk.mover) + '">Pasar a ' + tk.otro + ' ⇄</button>') + (tk.puedePosponer ? '<button class="b3" data-c="' + this.h(tk.posponer) + '">Mejor mañana →</button>' : '') + '<button class="b3" data-c="' + this.h(tk.editar) + '">✎ Editar</button></div></div>').join('');
+        + (tk.conPasos ? '<div class="fila">' + tk.pasos.map((p) => '<button class="paso" ' + (tk.esMia ? '' : 'disabled ') + 'aria-pressed="' + p.hecho + '" style="' + (p.hecho ? 'background:' + tk.fg + ';border-color:' + tk.fg + ';color:#fff' : '') + '" data-c="' + this.h(p.marcar) + '">' + p.n + '</button>').join('') + '</div><small class="fuerte">' + tk.progreso + '</small>' : '')
+        + (tk.esMia ? '<div class="fila">' + (tk.esJ ? '' : '<button class="b3" data-c="' + this.h(tk.mover) + '">Pasar a ' + tk.otro + ' ⇄</button>') + (tk.puedePosponer ? '<button class="b3" data-c="' + this.h(tk.posponer) + '">Mejor mañana →</button>' : '') + '<button class="b3" data-c="' + this.h(tk.editar) + '">✎ Editar</button></div>'
+          : tk.hecha ? '' : '<div class="fila"><button class="b3" data-c="' + this.h(tk.tomar) + '">Lo hago yo</button><button class="b3" data-c="' + this.h(tk.hechoPorMi) + '">Ya lo he hecho yo ♥</button></div>') + '</div>').join('');
       if (c.vacio) x += '<span class="sub">Hoy no tiene nada. A descansar.</span>';
-      if (c.pendTregua.length) x += '<small class="eti">PENDIENTE DE LA TREGUA</small>' + c.pendTregua.map((tk) => '<div class="tarea" style="background:' + tk.bg + ';border:2px dashed ' + tk.fg + '55"><div class="fila nw"><button class="check" aria-label="Marcar ' + esc(tk.n) + ' como hecha" aria-pressed="false" style="border-color:' + tk.fg + ';background:#fff" data-c="' + this.h(tk.marcar) + '"></button><span class="tnom"><b>' + esc(tk.n) + '</b><small>Del ' + tk.dia + ' · cuando puedas</small></span><b style="color:' + tk.fg + '">' + tk.min + '′</b></div></div>').join('');
+      if (c.pendTregua.length && c.esYo) x += '<small class="eti">PENDIENTE DE LA TREGUA</small>' + c.pendTregua.map((tk) => '<div class="tarea" style="background:' + tk.bg + ';border:2px dashed ' + tk.fg + '55"><div class="fila nw"><button class="check" aria-label="Marcar ' + esc(tk.n) + ' como hecha" aria-pressed="false" style="border-color:' + tk.fg + ';background:#fff" data-c="' + this.h(tk.marcar) + '"></button><span class="tnom"><b>' + esc(tk.n) + '</b><small>Del ' + tk.dia + ' · cuando puedas</small></span><b style="color:' + tk.fg + '">' + tk.min + '′</b></div></div>').join('');
       return x + '</div>';
     }).join('') + '</div>';
     s += '<div class="g2"><div class="card"><div class="entre"><h2>Toca pronto</h2><button class="b3 gris" data-c="' + this.h(() => this.ir('cuidado')) + '">Ver todo →</button></div>'
@@ -737,6 +767,10 @@ const App = {
       + (b.ultimos.length ? '<div class="ultimos"><small class="eti">ÚLTIMOS PUNTOS</small>' + b.ultimos.map((x) => '<span class="entre"><span>' + esc(x.texto) + ' <small style="color:' + x.color + '">' + x.quien + '</small></span><b>+' + x.p + '</b></span>').join('') + '</div>' : '')
       + (b.canjes.length ? '<div class="ultimos"><small class="eti">CANJEADO</small>' + b.canjes.map((c) => '<span class="entre"><span>' + esc(c.texto) + '</span><b>−' + c.p + '</b></span>').join('') + '</div>' : '')
       + '</div>';
+    const cb = v.cambios;
+    s += '<div class="card" id="buzon"><div class="entre"><span><small class="eti">BUZÓN DE CAMBIOS</small><h2>Lo que ha ido cambiando en la app</h2></span>' + (cb.nuevos ? '<button class="b2 peq" data-c="' + this.h(cb.visto) + '">Marcar como visto</button>' : '') + '</div>'
+      + '<p class="sub">Cada cambio queda aquí 30 días, con quién lo hizo. Lo nuevo de ' + cb.de + ' sale resaltado.</p>'
+      + (cb.lista.length ? '<div class="registro">' + cb.lista.map((r) => '<div class="reg' + (r.nuevo ? ' nuevo' : '') + '"><b style="color:' + r.color + '">' + r.quien + '</b><span>' + esc(r.texto) + '</span><small class="sub">' + r.fecha + '</small></div>').join('') + '</div>' : '<span class="sub">Todavía no hay cambios.</span>') + '</div>';
     s += '<div class="g2"><div class="col"><div class="card"><h2>Una nota para ' + v.otroNombre + '</h2>'
       + '<div class="papel" style="background:' + papel + '"><span id="nota-vista" style="font-family:' + letra + '">' + esc(st.notaTexto || 'Gracias por cuidar tanto la casa esta semana.') + '</span><span style="font-family:' + letra + ';font-size:19px;color:#4a5468">' + v.yoNombre + ' · para ' + v.otroNombre + '</span></div>'
       + '<div class="fila">' + ['Gracias por lo de hoy', 'Hoy descansas tú, yo me encargo', '¿Cena fuera este finde?'].map((x) => '<button class="b3 gris" data-c="' + this.h(() => this.setState({ notaTexto: x + '.', notaEnviada: false })) + '">' + x + '</button>').join('') + '</div>'
@@ -848,7 +882,7 @@ const App = {
 function sel(et, campo, val, opciones, app, desact) {
   return '<label class="lab">' + et + '<select class="inp" ' + (desact ? 'disabled' : '') + ' data-ch="' + app.h((e) => app.setState({ [campo]: e.target.value })) + '">' + opciones.map((o) => '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>';
 }
-function chipH(tk, app) { return '<button class="chip" style="background:' + tk.bg + '" aria-label="' + esc(tk.n) + ': tocar para pasarla" data-c="' + app.h(tk.mover) + '"><span style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</span><small style="color:' + tk.fg + '">' + tk.min + '′</small></button>'; }
+function chipH(tk, app) { return '<button class="chip" style="background:' + tk.bg + '" aria-label="' + esc(tk.n) + (tk.esMia ? ': tocar para pasarla' : ': tocar para hacerla tú') + '" data-c="' + app.h(tk.mover) + '"><span style="text-decoration:' + (tk.hecha ? 'line-through' : 'none') + '">' + esc(tk.n) + '</span><small style="color:' + tk.fg + '">' + tk.min + '′</small></button>'; }
 function copiar(t) { try { navigator.clipboard.writeText(t); } catch (e) { /* nada */ } }
 const LOGO_SVG = '<svg aria-hidden="true" viewBox="0 0 336 392" height="ALTO" fill="none" stroke="currentColor"><polygon points="168,12 324,102 324,290 168,380 12,290 12,102" stroke-width="16"></polygon><text x="88" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">P</text><text x="248" y="240" text-anchor="middle" font-family="Nunito, system-ui, sans-serif" font-weight="800" font-size="124" fill="currentColor" stroke="none">S</text><path transform="translate(168 200) scale(2.6) translate(-12 -12)" d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z" fill="#be185d" stroke="none"></path></svg>';
 const logo = (alto) => LOGO_SVG.replace('ALTO', String(alto));
@@ -872,6 +906,9 @@ const AYUDA = [
   [/^Pasar a /, 'Le pasa esta tarea al otro solo por hoy. Se puede deshacer.'],
   [/^🕊/, 'Tregua: para el día que el trabajo te desborda. Harás tus tareas, pero quizá otro día. No pasan al otro: te esperan en «Pendiente de la tregua».'],
   [/^Activar tregua|^Activar sin avisar/, 'Activa la tregua de hoy. Con aviso, a la otra persona le llega tu mensaje.'],
+  [/^Lo hago yo/, 'Te encargas tú de esta tarea del otro ese día. Le llega un aviso.'],
+  [/^Ya lo he hecho yo/, 'La has hecho tú: pasa a tu nombre, suma tus puntos y al otro le llega un «gracias».'],
+  [/^Marcar como visto/, 'Quita el aviso de cambios nuevos.'],
   [/^Mejor mañana/, 'Mueve esta tarea al día siguiente.'],
   [/^\+ Reservar mi tiempo/, 'Aparta un rato solo para ti. El reparto no lo toca y sale en verde en el calendario.'],
   [/^¿Tengo 10 minutos/, 'Te propone el siguiente paso pequeño que puedes hacer ahora.'],
