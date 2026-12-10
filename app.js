@@ -411,7 +411,7 @@ const App = {
     const elegido = this.U.loginYo || '';
     return '<div class="login"><div class="card login-card"><div class="logo-login">' + logo(96) + '</div><h1>Nuestra casa</h1><p class="sub">Cuadrante de corresponsabilidad de Samuel y Patricia.</p>'
       + '<span class="lab">¿Quién eres?</span><div class="seg">' + ['S', 'P'].map((p) => '<button aria-pressed="' + (elegido === p) + '" data-c="' + this.h(() => { this.U.loginYo = p; this.render(); }) + '">' + NOM[p] + '</button>').join('') + '</div>'
-      + '<label class="lab">Código de la casa<small class="sub">El mismo para los dos. Solo se pone la primera vez en cada móvil.</small><input class="inp" id="login-codigo" autocomplete="off" autocapitalize="none" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
+      + '<label class="lab">Código de la casa<small class="sub" style="font-weight:400">El mismo para los dos. Solo se pone la primera vez en cada móvil.</small><input class="inp" id="login-codigo" autocomplete="off" autocapitalize="none" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
       + '<button class="b1" data-c="' + this.h(() => this.entrar()) + '">Entrar</button>'
       + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '') + '</div></div>';
   },
