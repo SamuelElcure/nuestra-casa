@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.12.2';
+const VERSION_APP = '1.13.0';
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -253,7 +253,7 @@ const App = {
   tomar(s, t, hecha) {
     const st = this.full(), yo = this.yo, otro = yo === 'S' ? 'P' : 'S', ov = Object.assign({}, st.ov); ov[t.key] = yo;
     const cambios = { ov: ov }, pt = ptsDe(t.min);
-    if (hecha) { const hh = Object.assign({}, st.hechas), pu = Object.assign({}, st.puntos); hh[t.key] = true; pu['h|' + t.key] = { f: s, q: yo, n: t.n, p: pt }; cambios.hechas = hh; cambios.puntos = pu; }
+    if (hecha) { const hh = Object.assign({}, st.hechas), pu = Object.assign({}, st.puntos); hh[t.key] = true; pu['h|' + t.key] = { f: s, q: yo, n: t.n, p: pt, m: t.min, a: t.area, por: otro }; cambios.hechas = hh; cambios.puntos = pu; }
     cambios.notas = st.notas.concat([{ id: nid(), de: yo, para: otro, texto: hecha ? NOM[yo] + ' ha hecho «' + t.n + '» por ti ♥' : NOM[yo] + ' se encarga de «' + t.n + '» el ' + this.nombreDia(s) + '. Tú descansa de esa ♥', papel: 0, letra: 0, tipo: 'ayuda', fecha: new Date().toISOString(), leida: false }]);
     this.guardar(cambios, hecha ? '«' + t.n + '» hecha por ti en lugar de ' + NOM[otro] + '. +' + pt + ' puntos. Le llega un aviso.' : 'Te encargas tú de «' + t.n + '» el ' + this.nombreDia(s) + '. A ' + NOM[otro] + ' le llega un aviso.', hecha ? 'Ha hecho «' + t.n + '» por ' + NOM[otro] + ' (' + this.nombreDia(s) + ').' : 'Se encarga de «' + t.n + '» en lugar de ' + NOM[otro] + ' (' + this.nombreDia(s) + ').');
   },
@@ -301,8 +301,8 @@ const App = {
     const st = this.full(), hoy = hoyReal(), yo = this.yo, otro = yo === 'S' ? 'P' : 'S';
     const pu = Object.assign({}, st.puntos);
     const porTi = (duenio, n) => duenio === otro ? { notas: st.notas.concat([{ id: nid(), de: yo, para: otro, texto: NOM[yo] + ' ha hecho «' + n + '» por ti ♥', papel: 0, letra: 0, tipo: 'ayuda', fecha: new Date().toISOString(), leida: false }]) } : {};
-    if (iParte !== undefined) { const y = p.partes[iParte], pt = ptsDe(y.min); pu['c|' + p.id + '.' + iParte + '|' + hoy] = { f: hoy, q: yo, n: y.n, p: pt }; return this.guardar(Object.assign({ puntos: pu, periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { partes: x.partes.map((z, j) => j === iParte ? Object.assign({}, z, { ultima: hoy }) : z) }) : x) }, porTi(y.quien, y.n)), '«' + y.n + '» hecho hoy. +' + pt + ' puntos al bote.' + (y.quien === otro ? ' A ' + NOM[otro] + ' le llega un aviso.' : '')); }
-    const pt = ptsDe(p.min); pu['c|' + p.id + '|' + hoy] = { f: hoy, q: yo, n: p.n, p: pt };
+    if (iParte !== undefined) { const y = p.partes[iParte], pt = ptsDe(y.min); pu['c|' + p.id + '.' + iParte + '|' + hoy] = Object.assign({ f: hoy, q: yo, n: y.n, p: pt, m: y.min, a: p.tipo === 'invisible' ? 'Invisibles' : 'Cuidado de la casa' }, y.quien === otro ? { por: otro } : {}); return this.guardar(Object.assign({ puntos: pu, periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { partes: x.partes.map((z, j) => j === iParte ? Object.assign({}, z, { ultima: hoy }) : z) }) : x) }, porTi(y.quien, y.n)), '«' + y.n + '» hecho hoy. +' + pt + ' puntos al bote.' + (y.quien === otro ? ' A ' + NOM[otro] + ' le llega un aviso.' : '')); }
+    const pt = ptsDe(p.min); pu['c|' + p.id + '|' + hoy] = Object.assign({ f: hoy, q: yo, n: p.n, p: pt, m: p.min, a: p.tipo === 'invisible' ? 'Invisibles' : 'Cuidado de la casa' }, p.quien === otro ? { por: otro } : {});
     this.guardar(Object.assign({ puntos: pu, periodicas: st.periodicas.map((x) => x.id === p.id ? Object.assign({}, x, { ultima: hoy }) : x) }, porTi(p.quien, p.n)), '«' + p.n + '»: hecho hoy. +' + pt + ' puntos al bote.' + (p.quien === otro ? ' A ' + NOM[otro] + ' le llega un aviso.' : ''));
   },
   quitarPeriodica(p) { const st = this.full(); this.guardar({ periodicas: st.periodicas.filter((x) => x.id !== p.id) }, '«' + p.n + '» quitada.'); },
@@ -327,7 +327,7 @@ const App = {
     const fmt = (o, f) => new Intl.DateTimeFormat('es-ES', Object.assign({ timeZone: 'UTC' }, o)).format(f || fD);
     const tituloDia = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
     const mesD = this.d(st.mesDinero + '-15');
-    const titulos = { hoy: tituloDia.charAt(0).toUpperCase() + tituloDia.slice(1) + (st.festivos[st.fecha] ? ' · ' + st.festivos[st.fecha].toLowerCase() : ''), cal: st.vistaCal === 'semana' ? 'Semana del ' + this.d(lun).getUTCDate() + ' al ' + this.d(semL[6]).getUTCDate() + ' de ' + fmt({ month: 'long' }, this.d(semL[6])) : fmt({ month: 'long', year: 'numeric' }).replace(/^./, (c) => c.toUpperCase()), cuidado: 'Cuidado de la casa', dinero: 'Dinero de ' + fmt({ month: 'long' }, mesD), nosotros: 'Nosotros', ajustes: 'Ajustes y fotos' };
+    const titulos = { hoy: tituloDia.charAt(0).toUpperCase() + tituloDia.slice(1) + (st.festivos[st.fecha] ? ' · ' + st.festivos[st.fecha].toLowerCase() : ''), cal: st.vistaCal === 'semana' ? 'Semana del ' + this.d(lun).getUTCDate() + ' al ' + this.d(semL[6]).getUTCDate() + ' de ' + fmt({ month: 'long' }, this.d(semL[6])) : fmt({ month: 'long', year: 'numeric' }).replace(/^./, (c) => c.toUpperCase()), cuidado: 'Cuidado de la casa', vamos: 'Cómo vamos', dinero: 'Dinero de ' + fmt({ month: 'long' }, mesD), nosotros: 'Nosotros', ajustes: 'Ajustes y fotos' };
     const diasDesde = (s) => Math.round((this.d(hoy).getTime() - this.d(s).getTime()) / 864e5);
     const perItem = (p) => {
       const ults = p.partes ? p.partes.map((y) => y.ultima) : [p.ultima], sinDato = ults.some((u) => !u);
@@ -365,7 +365,7 @@ const App = {
         pendTregua: [1, 2, 3, 4, 5, 6, 7].map((i) => this.mas(st.fecha, -i)).filter((d) => (st.treguas || {})[p + '|' + d]).reduce((acc, d) => acc.concat(this.del(st, d).filter((x) => x.quien === p && !this.hechaYa(st, x)).map((x) => {
           const pt = ptsDe(x.min);
           return { n: x.n, min: x.min, dia: this.nombreDia(d), fg: COL[p][1], bg: COL[p][0],
-            marcar: () => { const hh = Object.assign({}, st.hechas), pu = Object.assign({}, st.puntos); hh[x.key] = true; pu['h|' + x.key] = { f: hoyReal(), q: p, n: x.n, p: pt }; this.guardar({ hechas: hh, puntos: pu }, '«' + x.n + '» (de la tregua) hecha. +' + pt + ' puntos al bote.'); } };
+            marcar: () => { const hh = Object.assign({}, st.hechas), pu = Object.assign({}, st.puntos); hh[x.key] = true; pu['h|' + x.key] = { f: hoyReal(), q: p, n: x.n, p: pt, m: x.min, a: x.area }; this.guardar({ hechas: hh, puntos: pu }, '«' + x.n + '» (de la tregua) hecha. +' + pt + ' puntos al bote.'); } };
         })), []),
         esRatos: m === 'ratos', esPoco: m === 'poco', consejo: consejo, consejoFondo: m === 'poco' ? '#eaf6ef' : m === 'ratos' ? '#fff7e6' : '#eef2f8', esYo: p === this.yo,
         modos: [['tiron', 'Del tirón'], ['ratos', 'A ratitos'], ['poco', 'Poco tiempo']].map((x) => ({ n: x[1], activo: m === x[0],
@@ -377,9 +377,9 @@ const App = {
           const ps = conPasosModo ? this.pasosDe(x.n) : null, h = st.prog[x.key] || [], nh = ps ? ps.filter((y, i) => h[i]).length : 0, hecha = this.hechaYa(st, x);
           return { n: x.n + (x.quien === 'J' ? ' · juntos' : ''), min: x.min, bg: COL[x.quien][0], fg: COL[x.quien][1], sub: (x.area || '') + (x.cambiada ? ' · cambiada' : ''),
             resalte: st.resalte === x.key, hecha: hecha, atenuada: m === 'poco' && !esencial(x) && !hecha,
-            marcar: () => { const hh = Object.assign({}, st.hechas), pu = Object.assign({}, st.puntos), pt = ptsDe(x.min); if (hh[x.key]) { delete hh[x.key]; delete pu['h|' + x.key]; } else { hh[x.key] = true; pu['h|' + x.key] = { f: st.fecha, q: x.quien, n: x.n, p: pt }; } this.guardar({ hechas: hh, puntos: pu }, hh[x.key] ? '«' + x.n + '» hecha. +' + pt + ' puntos al bote.' : '«' + x.n + '» vuelve a pendiente.'); },
+            marcar: () => { const hh = Object.assign({}, st.hechas), pu = Object.assign({}, st.puntos), pt = ptsDe(x.min); if (hh[x.key]) { delete hh[x.key]; delete pu['h|' + x.key]; } else { hh[x.key] = true; pu['h|' + x.key] = { f: st.fecha, q: x.quien, n: x.n, p: pt, m: x.min, a: x.area }; } this.guardar({ hechas: hh, puntos: pu }, hh[x.key] ? '«' + x.n + '» hecha. +' + pt + ' puntos al bote.' : '«' + x.n + '» vuelve a pendiente.'); },
             pasos: (ps || []).map((y, i) => ({ n: y, hecho: !!h[i],
-              marcar: () => { const pr = Object.assign({}, st.prog), arr = (pr[x.key] || []).slice(); for (let j = 0; j < ps.length; j++) arr[j] = !!arr[j]; arr[i] = !arr[i]; pr[x.key] = arr; const k2 = arr.filter(Boolean).length, pu = Object.assign({}, st.puntos), pk = 'p|' + x.key + '|' + i, pt = Math.max(1, Math.round(ptsDe(x.min) / ps.length)); if (arr[i]) pu[pk] = { f: st.fecha, q: x.quien, n: x.n + ' · ' + y, p: pt }; else delete pu[pk]; this.guardar({ prog: pr, puntos: pu }, k2 === ps.length ? '«' + x.n + '» terminada. Bien hecho.' : '«' + y + '» ' + (arr[i] ? 'hecho, +' + pt + ' puntos' : 'desmarcado') + ': llevas ' + k2 + ' de ' + ps.length + '.'); } })),
+              marcar: () => { const pr = Object.assign({}, st.prog), arr = (pr[x.key] || []).slice(); for (let j = 0; j < ps.length; j++) arr[j] = !!arr[j]; arr[i] = !arr[i]; pr[x.key] = arr; const k2 = arr.filter(Boolean).length, pu = Object.assign({}, st.puntos), pk = 'p|' + x.key + '|' + i, pt = Math.max(1, Math.round(ptsDe(x.min) / ps.length)); if (arr[i]) pu[pk] = { f: st.fecha, q: x.quien, n: x.n + ' · ' + y, p: pt, m: Math.round(x.min / ps.length), a: x.area }; else delete pu[pk]; this.guardar({ prog: pr, puntos: pu }, k2 === ps.length ? '«' + x.n + '» terminada. Bien hecho.' : '«' + y + '» ' + (arr[i] ? 'hecho, +' + pt + ' puntos' : 'desmarcado') + ': llevas ' + k2 + ' de ' + ps.length + '.'); } })),
             progreso: ps ? (nh === ps.length ? 'Terminada' : nh ? 'Llevas ' + nh + ' de ' + ps.length + '. Cuenta igual.' : 'Sin empezar') : '', conPasos: !!ps,
             otro: x.quien === 'S' ? 'Patricia' : 'Samuel', mover: () => this.mover(st.fecha, x), esJ: x.quien === 'J',
             esMia: x.quien === this.yo || x.quien === 'J', duenio: NOM[x.quien],
@@ -503,7 +503,7 @@ const App = {
     document.documentElement.style.setProperty('--soft', v.t.soft);
     const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', v.t.bg);
     const P = v.st.pantalla;
-    const cuerpo = P === 'hoy' ? this.vHoy(v) : P === 'cal' ? this.vCal(v) : P === 'cuidado' ? this.vCuidado(v) : P === 'dinero' ? this.vDinero(v) : P === 'nosotros' ? this.vNosotros(v) : this.vAjustes(v);
+    const cuerpo = P === 'hoy' ? this.vHoy(v) : P === 'cal' ? this.vCal(v) : P === 'cuidado' ? this.vCuidado(v) : P === 'vamos' ? this.vVamos(v) : P === 'dinero' ? this.vDinero(v) : P === 'nosotros' ? this.vNosotros(v) : this.vAjustes(v);
     const g7v = raiz.querySelector('.g7'); const desliz = g7v ? g7v.scrollLeft : null;
     raiz.innerHTML = this.vNav(v) + '<main class="main">' + this.vCabecera(v) + cuerpo + '</main>' + (this.U.tutorial >= 0 ? this.vTutorial() : '') + (this.U.ed ? this.vEditor() : '') + (this.U.treguaEd ? this.vTreguaEd() : '');
     const g7 = raiz.querySelector('.g7');
@@ -612,7 +612,7 @@ const App = {
     const enMiColTxt = (sel, txt) => { const c = miCol(); return c ? Array.from(c.querySelectorAll(sel)).find((e) => e.textContent.indexOf(txt) >= 0) : null; };
     return [
       ['hoy', null, 'Bienvenido a Nuestra casa', 'Te enseño la app entera, parte por parte. Este bocadillo irá señalando cada cosa. Puedes saltarlo y verlo luego desde Ajustes.'],
-      ['hoy', () => q('.nav'), 'Las secciones', 'Desde aquí vas a Hoy, Calendario, Casa, Dinero, Nosotros y Ajustes.'],
+      ['hoy', () => q('.nav'), 'Las secciones', 'Desde aquí vas a Hoy, Calendario, Casa, Cómo vamos, Dinero, Nosotros y Ajustes.'],
       ['hoy', () => q('.hero'), 'Tu día', 'Un saludo con lo que tienes hoy. La foto cambia con la estación, y pueden poner las suyas.'],
       ['hoy', () => q('.centro'), 'Cómo va la semana', 'Las horas de tareas de cada uno, invisibles incluidas, y el tiempo propio. La idea es ir a la par, no llevar cuentas.'],
       ['hoy', () => q('.bote-mini'), 'Puntos en familia', 'El bote común de los dos. Cada tarea hecha suma puntos que luego cambian por un plan juntos.'],
@@ -638,6 +638,12 @@ const App = {
       ['cuidado', () => tarjeta('Tareas invisibles'), 'Tareas invisibles', 'Lo que no se ve pero cansa: pensar el menú, recordar citas, la gata. Cuentan igual en el reparto.'],
       ['cuidado', () => q('.peri'), 'El contador', 'Cuánto hace que se hizo y cuándo toca. Al tocar «Hecho hoy», vuelve a cero y suma puntos.'],
       ['cuidado', () => tarjeta('Cada cierto tiempo'), 'Cada cierto tiempo', 'El coche, la terraza, el cuarto de lavado… Con «+ Añadir» pones lo que quieran, como limpiar los cuadros.'],
+      ['vamos', () => q('.semaforos'), 'Cómo vamos', 'Cuatro semáforos para ver de un vistazo cómo va la casa: el reparto, si vamos al día, lo de cada cierto tiempo y el tiempo propio. Verde: bien. Ámbar: ojo. Rojo: conviene hablarlo.'],
+      ['vamos', () => q('.main .seg'), 'El periodo', 'Esta semana, las últimas 4 semanas o 3 meses. Todo lo de abajo cambia con él.'],
+      ['vamos', () => tarjeta('Semana a semana') || tarjeta('Día a día'), 'La tendencia', 'Los minutos que ha hecho cada uno. Toca una barra para ver el detalle, o «Ver en tabla» para verlo en números.'],
+      ['vamos', () => tarjeta('Quién se ocupa de qué'), 'Quién se ocupa de qué', 'Cada tipo de tarea, con la parte de cada uno. Sirve para ver si algo recae siempre en la misma persona.'],
+      ['vamos', () => tarjeta('Para acompañarnos'), 'Consejos', 'Salen solos según cómo vaya la casa, sin señalar a nadie.'],
+      ['vamos', () => q('#registro-tareas'), 'El registro', 'Todo lo que se ha hecho, día a día. Puedes ver solo lo tuyo, lo de ' + o + ' o lo hecho juntos.'],
       ['dinero', () => q('.g4'), 'El dinero del mes', 'Se suma solo: fijos más compras. «Entre los dos» dice cómo van, sin señalar a nadie.'],
       ['dinero', () => tarjeta('Apuntar un gasto'), 'Apuntar un gasto', 'Concepto, importe, tipo y quién pagó. Puedes añadir la foto del ticket: se guarda en Drive.'],
       ['dinero', () => tarjeta('Presupuesto'), 'Presupuesto', 'Opcional: un tope al mes para compras y casa, con lo que llevan por tipo de gasto.'],
@@ -690,9 +696,9 @@ const App = {
   },
   cerrarTutorial() { localStorage.setItem('casa.tutorial.' + this.yo, '1'); this.U.tutorial = -1; this.U.pantalla = 'hoy'; window.scrollTo(0, 0); this.render(); },
   vNav(v) {
-    const NAV = [['hoy', 'Hoy'], ['cal', 'Calendario'], ['cuidado', 'Casa'], ['dinero', 'Dinero'], ['nosotros', 'Nosotros'], ['ajustes', 'Ajustes']];
+    const NAV = [['hoy', 'Hoy'], ['cal', 'Calendario'], ['cuidado', 'Casa'], ['vamos', 'Cómo vamos', 'Resumen'], ['dinero', 'Dinero'], ['nosotros', 'Nosotros'], ['ajustes', 'Ajustes']];
     return '<nav class="nav" aria-label="Secciones"><div class="navlogo">' + logo(52) + '<div><b>Nuestra casa</b><span>Samuel y Patricia</span></div></div>'
-      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + icono(n[0]) + (n[0] === 'nosotros' && (v.sinLeer.length || v.cambios.nuevos || v.props.paraMi.length || v.props.respondidas.length) ? '<i class="punto"></i>' : '') + '</span><span class="navt">' + n[1] + '</span></button>').join('')
+      + NAV.map((n) => '<button class="navb" aria-current="' + (v.st.pantalla === n[0] ? 'page' : 'false') + '" data-c="' + this.h(() => this.ir(n[0])) + '"><span class="ico">' + icono(n[0]) + (n[0] === 'nosotros' && (v.sinLeer.length || v.cambios.nuevos || v.props.paraMi.length || v.props.respondidas.length) ? '<i class="punto"></i>' : '') + '</span><span class="navt' + (n[2] ? ' largo' : '') + '">' + n[1] + '</span>' + (n[2] ? '<span class="navt corto">' + n[2] + '</span>' : '') + '</button>').join('')
       + '<div class="navyo"><span class="sub">Estás como <b>' + v.yoNombre + '</b></span></div></nav>';
   },
   vCabecera(v) {
@@ -726,7 +732,7 @@ const App = {
     s += '<div class="g2"><div class="hero">' + (v.fotoUrl ? '<img src="' + v.fotoUrl + '" alt="Foto de la estación">' : '<svg aria-hidden="true" viewBox="0 0 210 190" class="arte">' + t.arte + '</svg>')
       + '<div class="saludo"><b>Hola, ' + v.yoNombre + '</b><span>' + esc(v.saludo) + '</span></div></div>'
       + '<div class="card centro"><span class="tit-ico">' + CORAZON + v.balanceTitulo + '</span><span>Tareas, invisibles incluidas: <b style="color:#2f5fb3">Samuel ' + v.cargaS + '</b> · <b style="color:#be185d">Patricia ' + v.cargaP + '</b></span>'
-      + '<span style="color:#1d5c3c">Tiempo propio: Samuel ' + v.propioS + ' · Patricia ' + v.propioP + '</span><button class="bote-mini" data-c="' + this.h(() => this.ir('nosotros')) + '"><b>♥ ' + v.bote.total + ' puntos en familia</b><span>' + esc(v.bote.siguiente) + '</span></button><button class="b2 verde ancho" data-c="' + this.h(() => this.setState({ verEspacio: true, verForm: false })) + '">' + icono('reloj', 18) + ' Reservar mi tiempo</button></div></div>';
+      + '<span style="color:#1d5c3c">Tiempo propio: Samuel ' + v.propioS + ' · Patricia ' + v.propioP + '</span><button class="b3 vervamos" data-c="' + this.h(() => this.ir('vamos')) + '">Ver cómo vamos →</button><button class="bote-mini" data-c="' + this.h(() => this.ir('nosotros')) + '"><b>♥ ' + v.bote.total + ' puntos en familia</b><span>' + esc(v.bote.siguiente) + '</span></button><button class="b2 verde ancho" data-c="' + this.h(() => this.setState({ verEspacio: true, verForm: false })) + '">' + icono('reloj', 18) + ' Reservar mi tiempo</button></div></div>';
     if (st.verEspacio) {
       s += '<div class="card form" style="border:2px solid #3f8f66">' + sel('Cuándo', 'eCuando', st.eCuando, [['una', 'Solo el ' + this.nombreDia(st.fecha)], ['semanal', 'Cada ' + new Intl.DateTimeFormat('es-ES', { weekday: 'long', timeZone: 'UTC' }).format(this.d(st.fecha))]], this)
         + sel('Desde', 'eDesde', st.eDesde, v.horas.map((h) => [h, h]), this) + sel('Hasta', 'eHasta', st.eHasta, v.horas.map((h) => [h, h]), this)
@@ -849,6 +855,160 @@ const App = {
     const st = this.full(), imp = Math.round(Number(String(st.xImporte).replace(',', '.')) * 100) / 100, c = (st.xConcepto || '').trim();
     if (!c || !(imp > 0)) return this.info('Escribe el concepto y el importe.');
     this.guardar({ fijos: st.fijos.concat([{ id: nid(), n: c, importe: imp, pago: st.xPago }]), xConcepto: '', xImporte: '', verFijo: false }, 'Gasto fijo «' + c + '» añadido.');
+  },
+  analisis(st, per) {
+    // Junta todo lo que se ha hecho en el periodo: tareas del cuadrante (por fecha) y las de cada cierto tiempo (por el bote de puntos).
+    const hoy = hoyReal(), lunH = this.lunes(hoy), finSem = this.mas(lunH, 6), ayer = this.mas(hoy, -1);
+    const desde = per === 'semana' ? lunH : this.mas(lunH, per === '3m' ? -84 : -21);
+    const mesC = (d) => new Intl.DateTimeFormat('es-ES', { month: 'short', timeZone: 'UTC' }).format(this.d(d)).replace('.', '');
+    const cubos = [];
+    if (per === 'semana') for (let i = 0; i < 7; i++) { const d = this.mas(lunH, i); cubos.push({ desde: d, hasta: d, et: DIAS[i].slice(0, 3), largo: DIAS[i] + ' ' + this.d(d).getUTCDate(), actual: d === hoy, S: 0, P: 0, J: 0 }); }
+    else for (let d = desde; d <= finSem; d = this.mas(d, 7)) cubos.push({ desde: d, hasta: this.mas(d, 6), et: this.d(d).getUTCDate() + ' ' + mesC(d), largo: 'Semana del ' + this.d(d).getUTCDate() + ' ' + mesC(d), actual: d === lunH, S: 0, P: 0, J: 0 });
+    // Desde cuándo hay datos: así no cuentan como «sin hacer» los días antes de usar la app.
+    let inicio = hoy;
+    Object.keys(st.hechas || {}).forEach((k) => { const f = k.slice(0, 10); if (/^\d{4}-\d\d-\d\d$/.test(f) && f < inicio) inicio = f; });
+    Object.keys(st.puntos || {}).forEach((k) => { const e = st.puntos[k]; if (e && e.f && e.f < inicio) inicio = e.f; });
+    const hechos = [], plan = { tot: 0, ok: 0, dow: [0, 1, 2, 3, 4, 5, 6].map(() => ({ tot: 0, ok: 0 })) };
+    for (let d = desde; d <= finSem; d = this.mas(d, 1)) {
+      this.del(st, d).forEach((x) => {
+        const ok = this.hechaYa(st, x);
+        if (ok) { const e = (st.puntos || {})['h|' + x.key]; hechos.push({ f: d, q: (e && e.q) || x.quien, n: x.n, m: x.min, a: x.area || 'Una vez', por: e && e.por }); }
+        if (d >= inicio && d <= ayer && !(st.treguas || {})[x.quien + '|' + d]) { const w = plan.dow[this.dow(d)]; plan.tot++; w.tot++; if (ok) { plan.ok++; w.ok++; } }
+      });
+    }
+    let puntos = 0;
+    Object.keys(st.puntos || {}).forEach((k) => {
+      const e = st.puntos[k];
+      if (!e || !e.f || e.f < desde || e.f > finSem) return;
+      puntos += e.p || 0;
+      if (k.slice(0, 2) !== 'c|') return;
+      const idp = k.split('|')[1].split('.'), p = st.periodicas.find((x) => String(x.id) === idp[0]), parte = p && p.partes && idp[1] !== undefined ? p.partes[Number(idp[1])] : null;
+      hechos.push({ f: e.f, q: e.q, n: e.n, m: e.m || (parte ? parte.min : p ? p.min : (e.p || 1) * 5), a: e.a || (p && p.tipo === 'invisible' ? 'Invisibles' : 'Cuidado de la casa'), por: e.por });
+    });
+    hechos.sort((a, b) => (a.f < b.f ? 1 : a.f > b.f ? -1 : 0));
+    const tot = { S: 0, P: 0, J: 0 }, areas = {};
+    hechos.forEach((h) => {
+      const q = h.q === 'S' || h.q === 'P' ? h.q : 'J';
+      tot[q] += h.m;
+      const c = cubos.find((c) => h.f >= c.desde && h.f <= c.hasta); if (c) c[q] += h.m;
+      const a = areas[h.a] || (areas[h.a] = { n: h.a, S: 0, P: 0, J: 0, veces: 0 }); a[q] += h.m; a.veces++;
+    });
+    const total = tot.S + tot.P + tot.J, partS = tot.S + tot.J / 2, partP = tot.P + tot.J / 2;
+    const pctS = total ? Math.round(partS / total * 100) : 50, pctP = 100 - pctS;
+    const cS = this.cargaSemana(st, hoy, 'S'), cP = this.cargaSemana(st, hoy, 'P'), planS = cS + cP ? Math.round(cS / (cS + cP) * 100) : 50;
+    // Lo de cada cierto tiempo que va con retraso
+    const dd = (s) => Math.round((this.d(hoy).getTime() - this.d(s).getTime()) / 864e5);
+    const atrasadas = st.periodicas.filter((p) => (p.partes ? p.partes.map((y) => y.ultima) : [p.ultima]).some((u) => u && dd(u) > p.cada)).map((p) => p.n);
+    // Tiempo propio reservado esta semana
+    const descanso = { S: 0, P: 0 };
+    for (let i = 0; i < 7; i++) this.espDel(st, this.mas(lunH, i)).forEach((e) => { if (descanso[e.quien] !== undefined) descanso[e.quien] += this.minEsp(e); });
+    const manos = hechos.filter((h) => h.por).length;
+    // Semáforos
+    const semaforos = [];
+    const dif = Math.abs(pctS - 50);
+    semaforos.push(total < 90 ? { t: 'Reparto', estado: 'gris', etiqueta: 'Aún pocos datos', texto: 'Se verá en cuanto marquen unas cuantas tareas como hechas.' }
+      : dif <= 10 ? { t: 'Reparto', estado: 'bien', etiqueta: 'Equilibrado', texto: 'Samuel ' + pctS + ' % · Patricia ' + pctP + ' % de lo hecho.' }
+      : dif <= 20 ? { t: 'Reparto', estado: 'ojo', etiqueta: 'Algo desnivelado', texto: 'Samuel ' + pctS + ' % · Patricia ' + pctP + ' % de lo hecho.' }
+      : { t: 'Reparto', estado: 'hablar', etiqueta: 'Conviene hablarlo', texto: 'Samuel ' + pctS + ' % · Patricia ' + pctP + ' % de lo hecho.' });
+    const ratio = plan.tot ? plan.ok / plan.tot : 0, pctOk = Math.round(ratio * 100);
+    semaforos.push(!plan.tot ? { t: 'Al día', estado: 'gris', etiqueta: 'Aún pocos datos', texto: 'Cuenta a partir de mañana, con los días ya pasados.' }
+      : ratio >= 0.8 ? { t: 'Al día', estado: 'bien', etiqueta: 'Vamos al día', texto: 'Se ha hecho el ' + pctOk + ' % de lo planeado.' }
+      : ratio >= 0.6 ? { t: 'Al día', estado: 'ojo', etiqueta: 'Se quedan cosas', texto: 'Se ha hecho el ' + pctOk + ' % de lo planeado.' }
+      : { t: 'Al día', estado: 'hablar', etiqueta: 'El plan pide mucho', texto: 'Se ha hecho el ' + pctOk + ' % de lo planeado.' });
+    semaforos.push(!atrasadas.length ? { t: 'Cada cierto tiempo', estado: 'bien', etiqueta: 'Todo a tiempo', texto: 'Invisibles y cuidado de la casa, al día.' }
+      : atrasadas.length <= 2 ? { t: 'Cada cierto tiempo', estado: 'ojo', etiqueta: atrasadas.length === 1 ? 'Una con retraso' : 'Dos con retraso', texto: atrasadas.map((x) => '«' + x + '»').join(' y ') + '.' }
+      : { t: 'Cada cierto tiempo', estado: 'hablar', etiqueta: atrasadas.length + ' con retraso', texto: 'Échenles un vistazo en «Casa».' });
+    const conRato = ['S', 'P'].filter((q) => descanso[q] >= 60);
+    semaforos.push(conRato.length === 2 ? { t: 'Tiempo propio', estado: 'bien', etiqueta: 'Los dos tienen su rato', texto: 'Samuel ' + this.hmS(descanso.S) + ' · Patricia ' + this.hmS(descanso.P) + ' esta semana.' }
+      : { t: 'Tiempo propio', estado: 'ojo', etiqueta: conRato.length ? 'Falta el rato de ' + NOM[conRato[0] === 'S' ? 'P' : 'S'] : 'Sin rato reservado', texto: 'Una hora a la semana para cada uno, como mínimo.' });
+    // Consejos
+    const consejos = [];
+    const DSP = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
+    if (total < 90) consejos.push({ i: '🌱', t: 'Aún hay pocos datos. Cuantas más tareas marquen como hechas, mejor se verá cómo va la casa.' });
+    else if (dif > 10) consejos.push({ i: '⚖️', t: 'En este periodo, ' + NOM[pctS > 50 ? 'S' : 'P'] + ' ha sostenido más (' + Math.max(pctS, pctP) + ' %). A veces es algo puntual: trabajo, cansancio. Si se alarga, una propuesta de cambio o el reparto al azar ayudan a equilibrar.' });
+    if (total >= 90 && Math.abs(planS - pctS) >= 15) consejos.push({ i: '🧭', t: 'Lo planeado (Samuel ' + planS + ' %) y lo hecho (Samuel ' + pctS + ' %) no coinciden del todo. Puede que uno esté cubriendo tareas del otro: si es así, quizá toca ajustar el plan.' });
+    if (plan.tot && ratio < 0.8) consejos.push({ i: '🪶', t: 'Hay tareas que se quedan sin marcar. Puede que el plan pida demasiado o que se olvide marcarlas: prueben a espaciar alguna (cada dos semanas) o a quitar lo que no haga falta.' });
+    const peor = plan.dow.map((w, i) => ({ i: i, r: w.tot >= 3 ? w.ok / w.tot : 1 })).sort((a, b) => a.r - b.r)[0];
+    if (peor && peor.r < 0.7) consejos.push({ i: '📅', t: 'Los ' + DSP[peor.i] + ' cuestan más (se hace el ' + Math.round(peor.r * 100) + ' %). ¿Pasar algo de ese día a otro más tranquilo?' });
+    const fija = Object.keys(areas).map((k) => areas[k]).filter((a) => a.veces >= 4).map((a) => { const sp = a.S + a.P; return { n: a.n, q: a.S >= a.P ? 'S' : 'P', r: sp ? Math.max(a.S, a.P) / sp : 0 }; }).filter((a) => a.r >= 0.85).sort((a, b) => b.r - a.r)[0];
+    if (fija) consejos.push({ i: '🔁', t: '«' + fija.n + '» ha recaído casi siempre en ' + NOM[fija.q] + '. Si les apetece, alternen alguna semana: así los dos saben hacerlo y no pesa siempre en la misma persona.' });
+    if (atrasadas.length) consejos.push({ i: '⏰', t: (atrasadas.length === 1 ? '«' + atrasadas[0] + '» lleva' : 'Hay ' + atrasadas.length + ' tareas de cada cierto tiempo que llevan') + ' unos días de retraso. Un rato juntos el fin de semana y quedan al día.' });
+    if (conRato.length < 2) consejos.push({ i: '☕', t: 'Descansar también es cuidar la casa. Reserven un rato para cada uno desde «Hoy» → «Reservar mi tiempo».' });
+    if (manos) consejos.push({ i: '♥', t: 'Se han echado una mano ' + manos + (manos === 1 ? ' vez' : ' veces') + ' en este periodo. Eso también cuenta.' });
+    if (!consejos.length || semaforos.every((x) => x.estado === 'bien')) consejos.unshift({ i: '✨', t: 'Todo va bien encaminado. Si les apetece, celébrenlo con algo del bote de puntos.' });
+    const rango = per === 'semana' ? 'Esta semana, del ' + this.d(lunH).getUTCDate() + ' al ' + this.d(finSem).getUTCDate() + ' de ' + new Intl.DateTimeFormat('es-ES', { month: 'long', timeZone: 'UTC' }).format(this.d(finSem))
+      : 'Del ' + this.d(desde).getUTCDate() + ' ' + mesC(desde) + ' al ' + this.d(finSem).getUTCDate() + ' ' + mesC(finSem);
+    return { cubos, hechos, tot, total, pctS, pctP, planS, areas: Object.keys(areas).map((k) => areas[k]).sort((a, b) => (b.S + b.P + b.J) - (a.S + a.P + a.J)), plan, semaforos, consejos: consejos.slice(0, 4), manos, puntos, rango, atrasadas };
+  },
+  hmS(m) { m = Math.round(m); return m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + pad(m % 60) : '') : m + ' min'; },
+  graficaSemanas(A, sel) {
+    // Barras agrupadas por persona. Una sola escala, marcas finas con la punta redondeada y un hueco de 2 px entre barras.
+    const W = window.innerWidth < 720 ? Math.max(290, window.innerWidth - 60) : 640, H = W < 500 ? 200 : 230, iz = 44, ab = 30, ar = 14, n = A.cubos.length;
+    const series = ['S', 'P'].concat(A.tot.J ? ['J'] : []);
+    const maxV = Math.max(30, ...A.cubos.map((c) => Math.max(c.S, c.P, c.J)));
+    const paso = maxV <= 120 ? 30 : maxV <= 300 ? 60 : maxV <= 720 ? 120 : 240, tope = Math.ceil(maxV / paso) * paso;
+    const y = (v) => ar + (H - ab - ar) * (1 - v / tope), anchoG = (W - iz - 6) / n;
+    const bw = Math.max(4, Math.min(16, (anchoG * 0.72 - (series.length - 1) * 2) / series.length));
+    const barra = (x, v, col) => { if (!v) return ''; const y0 = H - ab, yt = y(v), r = Math.min(4, bw / 2, y0 - yt); return '<path fill="' + col + '" d="M' + x + ' ' + y0 + 'V' + (yt + r) + 'Q' + x + ' ' + yt + ' ' + (x + r) + ' ' + yt + 'H' + (x + bw - r) + 'Q' + (x + bw) + ' ' + yt + ' ' + (x + bw) + ' ' + (yt + r) + 'V' + y0 + 'Z"></path>'; };
+    let g = '';
+    for (let v = 0; v <= tope; v += paso) g += '<line x1="' + iz + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (v ? '#e8ecf3' : '#c9d1de') + '" stroke-dasharray="' + (v ? '3 4' : '') + '"></line><text x="' + (iz - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="#4a5468">' + (v ? this.hmS(v) : '0') + '</text>';
+    const saltar = Math.max(1, Math.ceil(n / Math.floor((W - iz) / 46)));
+    A.cubos.forEach((c, i) => {
+      const x0 = iz + i * anchoG, grupo = series.length * bw + (series.length - 1) * 2, xs = x0 + (anchoG - grupo) / 2, elegido = i === sel;
+      g += '<g class="gr-g" data-cubo="' + i + '">' + (elegido ? '<rect x="' + (x0 + 2) + '" y="' + (ar - 6) + '" width="' + (anchoG - 4) + '" height="' + (H - ab - ar + 6) + '" rx="8" fill="#eef2f8"></rect>' : '')
+        + series.map((q, j) => barra(xs + j * (bw + 2), c[q], COL[q][1])).join('')
+        + ((i % saltar === 0 || elegido) ? '<text x="' + (x0 + anchoG / 2) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="11" font-weight="' + (c.actual || elegido ? 800 : 600) + '" fill="' + (elegido ? '#1c2433' : '#4a5468') + '">' + esc(c.et) + '</text>' : '')
+        + '<rect x="' + x0 + '" y="0" width="' + anchoG + '" height="' + H + '" fill="transparent"><title>' + esc(c.largo) + ': ' + series.map((q) => NOM[q] + ' ' + this.hmS(c[q])).join(', ') + '</title></rect></g>';
+    });
+    return '<svg class="grafica" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Minutos hechos por cada uno: ' + esc(A.cubos.map((c) => c.largo + ', ' + series.map((q) => NOM[q] + ' ' + this.hmS(c[q])).join(', ')).join('; ')) + '">' + g + '</svg>';
+  },
+  vVamos(v) {
+    const st = v.st, per = st.vamosPer || '4s', A = this.analisis(st, per);
+    const sel = st.vamosSel != null && st.vamosSel < A.cubos.length ? st.vamosSel : A.cubos.length - 1 - (per === 'semana' ? 6 - this.dow(hoyReal()) : 0);
+    const series = ['S', 'P'].concat(A.tot.J ? ['J'] : []);
+    const leyenda = '<div class="leyenda">' + series.map((q) => '<span><i style="background:' + COL[q][1] + '"></i>' + NOM[q] + '</span>').join('') + '</div>';
+    let s = '<div class="cab2"><div class="seg seg-per" role="group" aria-label="Periodo">' + [['semana', 'Esta semana'], ['4s', '4 semanas'], ['3m', '3 meses']].map((x) => '<button aria-pressed="' + (per === x[0]) + '" data-c="' + this.h(() => this.setState({ vamosPer: x[0], vamosSel: null, vamosN: 30 })) + '">' + x[1] + '</button>').join('') + '</div><span class="sub">' + esc(A.rango) + '</span></div>';
+    s += '<div class="g4 semaforos">' + A.semaforos.map((x) => '<div class="card sema ' + x.estado + '"><div class="entre"><small class="eti">' + esc(x.t) + '</small><span class="luces" aria-hidden="true"><i class="r"></i><i class="a"></i><i class="v"></i></span></div><b>' + esc(x.etiqueta) + '</b><span class="sub">' + esc(x.texto) + '</span></div>').join('') + '</div>';
+    s += '<div class="g4"><div class="card kpi"><small class="sub">Hecho entre los dos</small><b>' + this.hmS(A.total) + '</b><small class="sub">' + A.hechos.length + (A.hechos.length === 1 ? ' tarea' : ' tareas') + '</small></div>'
+      + '<div class="card kpi"><small class="sub">Lo planeado esta semana</small><b class="medio">Samuel ' + A.planS + ' % · Patricia ' + (100 - A.planS) + ' %</b><small class="sub">invisibles incluidas</small></div>'
+      + '<div class="card kpi"><small class="sub">Manos echadas</small><b>' + A.manos + '</b><small class="sub">tareas hechas por el otro</small></div>'
+      + '<div class="card kpi"><small class="sub">Puntos al bote</small><b>' + A.puntos + '</b><small class="sub">en este periodo</small></div></div>';
+    // Quién ha hecho cuánto
+    const pct = (m) => (A.total ? m / A.total * 100 : 0);
+    s += '<div class="card"><h2>Quién ha hecho cuánto</h2>' + (A.total ? '<div class="barra100" role="img" aria-label="Samuel ' + this.hmS(A.tot.S) + ', juntos ' + this.hmS(A.tot.J) + ', Patricia ' + this.hmS(A.tot.P) + '">' + ['S', 'J', 'P'].filter((q) => A.tot[q]).map((q) => '<i style="flex-basis:' + pct(A.tot[q]) + '%;background:' + COL[q][1] + '"></i>').join('') + '</div>'
+      + '<div class="fila reparto-et">' + ['S', 'J', 'P'].filter((q) => A.tot[q] || q !== 'J').map((q) => '<span><i style="background:' + COL[q][1] + '"></i><b>' + NOM[q] + '</b> ' + this.hmS(A.tot[q]) + (q !== 'J' ? ' · ' + Math.round(pct(A.tot[q])) + ' %' : '') + '</span>').join('') + '</div>'
+      + '<p class="sub">Lo hecho juntos cuenta a medias para el reparto.</p>' : '<p class="sub">Todavía no hay tareas marcadas como hechas en este periodo.</p>') + '</div>';
+    // Tendencia
+    const c = A.cubos[sel];
+    s += '<div class="card"><div class="entre"><h2>' + (per === 'semana' ? 'Día a día' : 'Semana a semana') + '</h2><button class="b3" data-c="' + this.h(() => this.setState({ vamosTabla: !st.vamosTabla })) + '">' + (st.vamosTabla ? 'Ver gráfica' : 'Ver en tabla') + '</button></div>' + leyenda;
+    if (st.vamosTabla) s += '<div class="tabla-caja"><table class="tabla"><thead><tr><th>' + (per === 'semana' ? 'Día' : 'Semana') + '</th>' + series.map((q) => '<th>' + NOM[q] + '</th>').join('') + '</tr></thead><tbody>' + A.cubos.map((x) => '<tr><td>' + esc(x.largo) + '</td>' + series.map((q) => '<td>' + this.hmS(x[q]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+    else s += '<div class="grafica-caja" data-c="' + this.h((e) => { const g = e.target.closest('[data-cubo]'); if (g) this.setState({ vamosSel: Number(g.getAttribute('data-cubo')) }); }) + '">' + this.graficaSemanas(A, sel) + '</div>'
+      + (c ? '<p class="detalle-cubo"><b>' + esc(c.largo) + ':</b> ' + series.map((q) => '<span style="white-space:nowrap"><i style="background:' + COL[q][1] + '"></i>' + NOM[q] + ' ' + this.hmS(c[q]) + '</span>').join(' ') + '</p>' : '') + '<p class="sub">Toca una barra para ver el detalle.</p>';
+    s += '</div>';
+    // Quién se ocupa de qué
+    s += '<div class="g2"><div class="card"><h2>Quién se ocupa de qué</h2>' + leyenda + (A.areas.length ? A.areas.slice(0, 9).map((a) => {
+      const t = a.S + a.P + a.J, ps = ['S', 'J', 'P'].filter((q) => a[q]);
+      return '<div class="area"><div class="entre"><b>' + esc(a.n) + '</b><span class="sub">' + this.hmS(t) + ' · ' + a.veces + (a.veces === 1 ? ' vez' : ' veces') + '</span></div><div class="barra100 fina">' + ps.map((q) => '<i style="flex-basis:' + (a[q] / t * 100) + '%;background:' + COL[q][1] + '"></i>').join('') + '</div><small class="sub">' + ps.map((q) => NOM[q] + ' ' + Math.round(a[q] / t * 100) + ' %').join(' · ') + '</small></div>';
+    }).join('') : '<p class="sub">Aparecerá en cuanto haya tareas hechas.</p>') + '</div>';
+    // Día de la semana
+    s += '<div class="card"><h2>Cómo va cada día</h2><p class="sub">Qué parte de lo planeado se hace cada día de la semana.</p><div class="dias7">' + A.plan.dow.map((w, i) => { const r = w.tot ? w.ok / w.tot : null; return '<div class="d7" title="' + DIAS[i] + ': ' + (r === null ? 'sin datos' : w.ok + ' de ' + w.tot) + '"><span class="d7-barra"><i style="height:' + (r === null ? 0 : Math.max(4, r * 100)) + '%;opacity:' + (r === null ? 0 : 0.35 + r * 0.65) + '"></i></span><b>' + (r === null ? '–' : Math.round(r * 100) + ' %') + '</b><small>' + DIAS[i].slice(0, 3) + '</small></div>'; }).join('') + '</div>'
+      + (A.plan.tot ? '<p class="sub">' + A.plan.ok + ' de ' + A.plan.tot + ' tareas planeadas hechas (sin contar los días de tregua).</p>' : '<p class="sub">Se rellena con los días que ya han pasado.</p>') + '</div></div>';
+    // Consejos
+    s += '<div class="card"><h2>Para acompañarnos</h2><div class="consejos-v">' + A.consejos.map((x) => '<div class="consejo-v"><span aria-hidden="true">' + x.i + '</span><p>' + esc(x.t) + '</p></div>').join('') + '</div></div>';
+    // Registro
+    const f = st.vamosFiltro || 'T', lista = A.hechos.filter((h) => f === 'T' || (f === 'J' ? h.q !== 'S' && h.q !== 'P' : h.q === f)), N = st.vamosN || 30;
+    s += '<div class="card" id="registro-tareas"><div class="entre"><h2>Registro de lo hecho</h2><span class="sub">' + lista.length + (lista.length === 1 ? ' tarea' : ' tareas') + '</span></div>'
+      + '<div class="seg" role="group" aria-label="Quién">' + [['T', 'Todo'], ['S', 'Samuel'], ['P', 'Patricia'], ['J', 'Juntos']].map((x) => '<button aria-pressed="' + (f === x[0]) + '" data-c="' + this.h(() => this.setState({ vamosFiltro: x[0], vamosN: 30 })) + '">' + x[1] + '</button>').join('') + '</div>';
+    if (!lista.length) s += '<p class="sub">Aún no hay nada hecho en este periodo.</p>';
+    let ultimaF = '';
+    lista.slice(0, N).forEach((h) => {
+      if (h.f !== ultimaF) { ultimaF = h.f; const nd = this.nombreDia(h.f); const nd2 = nd + ' de ' + new Intl.DateTimeFormat('es-ES', { month: 'long', timeZone: 'UTC' }).format(this.d(h.f)); s += '<small class="eti reg-dia">' + (h.f === hoyReal() ? 'Hoy, ' + nd2 : h.f === this.mas(hoyReal(), -1) ? 'Ayer, ' + nd2 : nd2.charAt(0).toUpperCase() + nd2.slice(1)) + '</small>'; }
+      const q = h.q === 'S' || h.q === 'P' ? h.q : 'J';
+      s += '<div class="reg-fila"><i style="background:' + COL[q][1] + '" aria-hidden="true"></i><span class="flex1"><b>' + esc(h.n) + '</b><small class="sub">' + NOM[q] + ' · ' + esc(h.a) + (h.por ? ' · una mano a ' + NOM[h.por] + ' ♥' : '') + '</small></span><span class="sub fuerte">' + this.hmS(h.m) + '</span></div>';
+    });
+    if (lista.length > N) s += '<button class="b2" style="align-self:center" data-c="' + this.h(() => this.setState({ vamosN: N + 30 })) + '">Ver más (' + (lista.length - N) + ')</button>';
+    s += '</div>';
+    return s;
   },
   vNosotros(v) {
     const st = v.st, papel = v.PAP[st.notaPapel][1], letra = v.LET[st.notaLetra];
@@ -1019,6 +1179,7 @@ const ICONOS = {
   dinero: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"></path><path d="M21 9h-4.5a2.5 2.5 0 0 0 0 5H21z"></path>',
   nosotros: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>',
   ajustes: '<path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"></path>',
+  vamos: '<path d="M3 20.5h18"></path><rect x="4.5" y="12" width="3.5" height="6" rx="1"></rect><rect x="10.25" y="7.5" width="3.5" height="10.5" rx="1"></rect><rect x="16" y="10" width="3.5" height="8" rx="1"></rect><path d="M5 8.5 11 4l7 3"></path>',
   reloj: '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>'
 };
 const icono = (k, tam) => '<svg aria-hidden="true" width="' + (tam || 22) + '" height="' + (tam || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + ICONOS[k] + '</svg>';
@@ -1029,6 +1190,9 @@ const AYUDA = [
   [/^navb:Hoy/, 'Lo que toca hoy a cada uno, el tiempo propio y lo que ha surgido.'],
   [/^navb:Calendario/, 'La semana y el mes, el reparto al azar y el calendario del móvil.'],
   [/^navb:Casa/, 'Tareas invisibles y las que van cada cierto tiempo, con su contador.'],
+  [/^navb:Cómo vamos/, 'Lo que se ha ido haciendo: semáforos, gráficas, quién se ocupa de qué y consejos.'],
+  [/^Ver en tabla|^Ver gráfica/, 'Cambia entre la gráfica y los mismos datos en una tabla.'],
+  [/^Esta semana|^4 semanas|^3 meses/, 'El periodo que se analiza.'],
   [/^navb:Dinero/, 'Gastos de casa, tickets, gastos fijos y presupuesto. Se suma solo.'],
   [/^navb:Nosotros/, 'Puntos en familia, notas para el otro, consejos y tiempo propio.'],
   [/^navb:Ajustes/, 'Estación y fotos, correo, contraseña y tutorial.'],
