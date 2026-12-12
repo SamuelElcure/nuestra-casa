@@ -9,6 +9,7 @@ las sesiones, las contraseñas, el enlace del calendario y las fotos pasan tal c
 - **Avisos al móvil (Web Push)** con claves VAPID propias, sin Firebase: notas, peticiones de mano, propuestas
   y, a quien lo active, «hoy te toca» cada mañana (cron 08:00 UTC).
 - **Código de un solo uso** para volver a entrar: quien está dentro se lo da al otro desde Ajustes (vale 24 h).
+- **«He olvidado mi contraseña»**: un código de un solo uso al correo guardado en Ajustes (vale 30 min, uno cada 10 min).
 - **Correo**: las notas por correo siguen saliendo desde Google (mismo diseño y cuota), con un secreto compartido.
 - Sin secretos que configurar: el secreto de las sesiones y las claves VAPID viven dentro de la casa.
   (Opcional: `CODIGO_CASA` como secreto, solo para una casa nueva sin contraseñas.)
