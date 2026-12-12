@@ -3,7 +3,8 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.13.0';
+const VERSION_APP = '1.13.1';
+const SERVIDOR_CF = API.indexOf('script.google.com') < 0;
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
 const TREGUA_TEXTO = 'Hoy voy en tregua: el trabajo me tiene a tope. Haré mis cosas de casa, pero quizá no hoy. Gracias por entenderlo.';
@@ -490,6 +491,9 @@ const App = {
   // ---------- vista ----------
   h(fn) { this.H.push(fn); return this.H.length - 1; },
   render() {
+    const act = document.activeElement;
+    if (act && act.tagName === 'INPUT' && act.type !== 'checkbox' && act.closest && act.closest('.form-clave') && !this._forzar) { this._renderPendiente = true; return; }
+    this._forzar = false; this._renderPendiente = false;
     const raiz = document.getElementById('app');
     if (!raiz) return;
     this.H = [];
@@ -513,10 +517,14 @@ const App = {
   vLogin() {
     const elegido = this.U.loginYo || '';
     return '<div class="login"><div class="card login-card"><div class="logo-login">' + logo(96) + '</div><h1>Nuestra casa</h1><p class="sub">Cuadrante de corresponsabilidad de Samuel y Patricia.</p>'
-      + '<span class="lab">¿Quién eres?</span><div class="seg">' + ['S', 'P'].map((p) => '<button aria-pressed="' + (elegido === p) + '" data-c="' + this.h(() => { this.U.loginYo = p; this.render(); }) + '">' + NOM[p] + '</button>').join('') + '</div>'
-      + '<label class="lab">Tu contraseña<small class="sub" style="font-weight:400">La primera vez, escribe el código de la casa. Al entrar pondrás tu propia contraseña.</small><input class="inp" id="login-codigo" type="password" autocomplete="current-password" autocapitalize="none" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
-      + '<button class="b1" data-c="' + this.h(() => this.entrar()) + '">Entrar</button>'
-      + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '') + '</div></div>';
+      + '<span class="lab">¿Quién eres?</span><div class="seg">' + ['S', 'P'].map((p) => '<button type="button" aria-pressed="' + (elegido === p) + '" data-c="' + this.h(() => { this.U.loginYo = p; this.render(); }) + '">' + NOM[p] + '</button>').join('') + '</div>'
+      + '<form class="form-clave" method="post" action="#" data-s="' + this.h(() => this.entrar()) + '">'
+      + '<input class="oculto-usuario" type="text" name="username" autocomplete="username" readonly tabindex="-1" aria-hidden="true" value="' + (elegido ? NOM[elegido] : '') + '">'
+      + '<label class="lab">Tu contraseña<small class="sub" style="font-weight:400">' + (this.U.loginCon === 'codigo' ? 'Escribe el código de un solo uso que te ha dado ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'el otro') + '.' : 'La primera vez, escribe el código de la casa. Al entrar pondrás tu propia contraseña.') + '</small><input class="inp" id="login-codigo" name="password" type="' + (this.U.verTexto ? 'text' : 'password') + '" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
+      + '<label class="fila nw sub"><input type="checkbox" class="chk" ' + (this.U.verTexto ? 'checked' : '') + ' data-ch="' + this.h(() => { this.U.verTexto = !this.U.verTexto; this.render(); }) + '"> Ver lo que escribo</label>'
+      + '<button class="b1" type="submit">Entrar</button></form>'
+      + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '')
+      + '<details class="olvido"><summary>He olvidado mi contraseña</summary><p class="sub">' + (SERVIDOR_CF ? 'Pide a ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'la otra persona') + ' que entre en la app y vaya a <b>Ajustes → Mi contraseña → Darle un código para entrar</b>. Te dará un código de un solo uso: escríbelo aquí como contraseña y luego pondrás una nueva.' : 'Avisa a ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'la otra persona') + ': puede ponerla a cero y volverás a entrar con el código de la casa para elegir una nueva.') + '</p></details></div></div>';
   },
   social(j) {
     if (!j || !j.social) return;
@@ -558,6 +566,7 @@ const App = {
     this.setState({ aviso: Sync.sinConexion ? 'Sin conexión: no se ha podido actualizar. Lo intento de nuevo en un momento.' : 'Al día: ya tienes lo último de los dos.', deshacible: false });
   },
   async entrar() {
+    const dl = document.getElementById('login-codigo'); if (dl) this.U.loginCodigo = dl.value;
     const yo = this.U.loginYo, c = (this.U.loginCodigo || '').trim();
     if (!yo) { this.U.loginError = 'Elige quién eres.'; return this.render(); }
     if (!c) { this.U.loginError = 'Escribe tu contraseña o, si es la primera vez, el código de la casa.'; return this.render(); }
@@ -582,12 +591,20 @@ const App = {
       + this.camposClave() + '</div></div>';
   },
   camposClave() {
-    return '<label class="lab">Nueva contraseña<small class="sub" style="font-weight:400">Al menos 8 caracteres. Mejor una frase corta que solo sepas tú.</small><input class="inp" type="password" autocomplete="new-password" value="' + esc(this.U.clave1 || '') + '" data-in="' + this.h((e) => { this.U.clave1 = e.target.value; }) + '"></label>'
-      + '<label class="lab">Repítela<input class="inp" type="password" autocomplete="new-password" value="' + esc(this.U.clave2 || '') + '" data-in="' + this.h((e) => { this.U.clave2 = e.target.value; }) + '"></label>'
-      + '<button class="b1" data-c="' + this.h(() => this.guardarClave()) + '">Guardar mi contraseña</button>'
+    // Un formulario de verdad, con el nombre de usuario: así el navegador sabe de quién es la contraseña y la guarda bien.
+    const tipo = this.U.verTexto ? 'text' : 'password';
+    return '<form class="form-clave" method="post" action="#" data-s="' + this.h(() => this.guardarClave()) + '">'
+      + '<label class="lab">Usuario<input class="inp" type="text" name="username" autocomplete="username" readonly value="' + NOM[this.yo] + '"></label>'
+      + '<label class="lab">Nueva contraseña<small class="sub" style="font-weight:400">Al menos 8 caracteres. Mejor una frase corta que recuerdes, por ejemplo «gata-terraza-domingo».</small><input class="inp" id="clave1" name="new-password" type="' + tipo + '" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(this.U.clave1 || '') + '" data-in="' + this.h((e) => { this.U.clave1 = e.target.value; }) + '"></label>'
+      + '<label class="lab">Repítela<input class="inp" id="clave2" name="confirm-password" type="' + tipo + '" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(this.U.clave2 || '') + '" data-in="' + this.h((e) => { this.U.clave2 = e.target.value; }) + '"></label>'
+      + '<label class="fila nw sub"><input type="checkbox" class="chk" ' + (this.U.verTexto ? 'checked' : '') + ' data-ch="' + this.h(() => { const a = document.getElementById('clave1'), b = document.getElementById('clave2'); if (a) this.U.clave1 = a.value; if (b) this.U.clave2 = b.value; this.U.verTexto = !this.U.verTexto; this.render(); }) + '"> Ver la contraseña</label>'
+      + '<p class="sub aviso-clave">Si el móvil te propone una contraseña segura, puedes usarla, pero <b>marca «Ver la contraseña» y apúntala</b> antes de guardar: si el navegador no llega a guardarla, no habría forma de saberla.</p>'
+      + '<button class="b1" type="submit">Guardar mi contraseña</button></form>'
       + (this.U.claveError ? '<p class="' + (this.U.claveError === 'Guardando…' ? 'sub' : 'error') + '">' + esc(this.U.claveError) + '</p>' : '');
   },
   async guardarClave() {
+    const da = document.getElementById('clave1'), db = document.getElementById('clave2');
+    if (da) this.U.clave1 = da.value; if (db) this.U.clave2 = db.value;
     const a = (this.U.clave1 || '').trim(), b = (this.U.clave2 || '').trim();
     if (a.length < 8) { this.U.claveError = 'La contraseña tiene que tener al menos 8 caracteres.'; return this.render(); }
     if (a !== b) { this.U.claveError = 'Las dos contraseñas no coinciden.'; return this.render(); }
@@ -596,7 +613,7 @@ const App = {
     try { j = await Sync.llamar({ api: 'clave' }, { quien: this.yo, t: this.token, nueva: a }); } catch (e) { this.U.claveError = e.message.indexOf('Sesión') === 0 ? '' : e.message.indexOf('contraseña') >= 0 || e.message.indexOf('Elige') === 0 ? e.message : 'No hay conexión con la casa. Prueba en un momento.'; return this.render(); }
     this.sesion(this.yo, j);
     const primera = this.U.ponerClave;
-    this.U.ponerClave = false; this.U.clave1 = ''; this.U.clave2 = ''; this.U.claveError = ''; this.U.verClave = false;
+    this.U.ponerClave = false; this.U.clave1 = ''; this.U.clave2 = ''; this.U.claveError = ''; this.U.verClave = false; this.U.verTexto = false;
     if (primera && !localStorage.getItem('casa.tutorial.' + this.yo)) this.U.tutorial = 0;
     this.U.aviso = 'Contraseña guardada. A partir de ahora entras con ella.'; this.U.deshacible = false;
     this.render();
@@ -1066,31 +1083,54 @@ const App = {
   abrirEditor(x) {
     const st = this.full(), t = x.src === 'tpl' ? st.tpl.find((z) => z.id === x.id) : st.extras.find((z) => z.id === x.id);
     if (!t) return;
-    this.U.ed = { tipo: x.src, id: x.id, fecha: x.fecha, key: x.key, n: t.n, min: String(t.min), dow: String(t.dow === undefined ? this.dow(x.fecha) : t.dow), cada: String(t.cada || 1), quien: t.quien, area: t.area || '' };
+    const pend = x.src === 'tpl' ? this.propPendiente(st, 'tpl', x.id) : null;
+    this.U.ed = { tipo: x.src, id: x.id, fecha: x.fecha, key: x.key, n: t.n, min: String(t.min), dow: String(t.dow === undefined ? this.dow(x.fecha) : t.dow), cada: String(t.cada || 1), quien: pend && pend.de === this.yo ? pend.a : t.quien, quienOrig: t.quien, dia: x.quien, diaOrig: x.quien, area: t.area || '' };
     this.render();
   },
   abrirEditorPer(p) {
     const st = this.full(), t = st.periodicas.find((z) => z.id === p.id);
     if (!t) return;
-    this.U.ed = { tipo: 'per', id: t.id, n: t.n, min: String(t.min), cada: String(t.cada), quien: t.quien, fija: !!t.fija, partes: !!t.partes, perTipo: t.tipo };
+    const pend = this.propPendiente(st, 'per', t.id);
+    this.U.ed = { tipo: 'per', id: t.id, n: t.n, min: String(t.min), cada: String(t.cada), quien: pend && pend.de === this.yo ? pend.a : t.quien, quienOrig: t.quien, fija: !!t.fija, partes: !!t.partes, perTipo: t.tipo };
     this.render();
+  },
+  propPendiente(st, tipo, ref) { return (st.propuestas || []).filter((p) => p.tipo === tipo && p.ref === ref && p.estado === 'pendiente').slice(-1)[0] || null; },
+  // Cambiar quién la hace para todas las semanas: si ya había una propuesta mía pendiente, se sustituye; si se vuelve a lo de antes, se retira.
+  cambiosQuien(st, tipo, orig, nuevo, n, cuando) {
+    const pend = this.propPendiente(st, tipo, orig.id), mia = pend && pend.de === this.yo, ahora = new Date().toISOString();
+    let props = st.propuestas, nueva = null, retirada = false;
+    if (mia && pend.a !== nuevo) { props = props.map((p) => p.id === pend.id ? Object.assign({}, p, { estado: 'retirada', respondida: ahora, avisado: true }) : p); retirada = true; }
+    if (nuevo !== orig.quien && !(mia && pend.a === nuevo)) { nueva = this.nuevaPropuesta(tipo, orig.id, n, orig.quien, nuevo, cuando); props = props.concat([nueva]); }
+    return { props: props, nueva: nueva, retirada: retirada };
   },
   guardarEdicion() {
     const st = this.full(), e = this.U.ed, n = (e.n || '').trim(), min = Number(e.min);
     if (!n) return this.info('Escribe el nombre de la tarea.');
     const cerrar = () => { this.U.ed = null; };
     if (e.tipo === 'tpl') {
-      const orig = st.tpl.find((z) => z.id === e.id), cambiaQuien = orig && e.quien !== orig.quien;
+      const orig = st.tpl.find((z) => z.id === e.id);
+      if (!orig) { cerrar(); return this.render(); }
       const cambios = { tpl: st.tpl.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, dow: Number(e.dow), cada: Number(e.cada), area: e.area.trim() || t.area }) : t) };
-      if (cambiaQuien) cambios.propuestas = st.propuestas.concat([this.nuevaPropuesta('tpl', e.id, n, orig.quien, e.quien, 'los ' + DIAS[Number(e.dow)].toLowerCase() + (Number(e.dow) >= 5 ? 's' : ''))]);
-      cerrar(); return this.guardar(cambios, cambiaQuien ? '«' + n + '» guardada. Cambiar quién la hace es una propuesta: a ' + NOM[this.yo === 'S' ? 'P' : 'S'] + ' le llega para que diga si le parece bien.' : '«' + n + '» actualizada para todas las semanas.', cambiaQuien ? 'Propone que «' + n + '» la haga ' + (e.quien === 'J' ? 'la pareja junta' : NOM[e.quien]) + ' todas las semanas.' : undefined);
+      const cq = this.cambiosQuien(st, 'tpl', orig, e.quien, n, 'los ' + DIAS[Number(e.dow)].toLowerCase() + (Number(e.dow) >= 5 ? 's' : ''));
+      if (cq.props !== st.propuestas) cambios.propuestas = cq.props;
+      // Solo este día: se aplica al momento, como «Pasar» o «Hacerla juntos»
+      const cambiaDia = e.dia !== e.diaOrig, quienTxt = (q) => q === 'J' ? 'los dos juntos' : NOM[q];
+      if (cambiaDia) { const ov = Object.assign({}, st.ov); if (e.dia === orig.quien) delete ov[e.key]; else ov[e.key] = e.dia; cambios.ov = ov; }
+      const msg = [];
+      if (cambiaDia) msg.push('El ' + this.nombreDia(e.fecha) + ' la hace' + (e.dia === 'J' ? 'n' : '') + ' ' + quienTxt(e.dia) + '.');
+      if (cq.nueva) msg.push('Cambiar quién la hace todas las semanas es una propuesta: a ' + NOM[this.yo === 'S' ? 'P' : 'S'] + ' le llega para que diga si le parece bien.');
+      else if (cq.retirada) msg.push('Propuesta retirada: todas las semanas sigue como estaba.');
+      const reg = [cambiaDia ? '«' + n + '» del ' + this.nombreDia(e.fecha) + ': ahora la hace' + (e.dia === 'J' ? 'n' : '') + ' ' + quienTxt(e.dia) + '.' : '', cq.nueva ? 'Propone que «' + n + '» la haga ' + (e.quien === 'J' ? 'la pareja junta' : NOM[e.quien]) + ' todas las semanas.' : cq.retirada ? 'Ha retirado su propuesta sobre «' + n + '».' : ''].filter(Boolean).join(' ');
+      cerrar(); return this.guardar(cambios, '«' + n + '» guardada. ' + (msg.join(' ') || 'Vale para todas las semanas.'), reg || undefined);
     }
     if (e.tipo === 'extra') { const ov = Object.assign({}, st.ov); delete ov['x' + e.id]; cerrar(); return this.guardar({ extras: st.extras.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, quien: e.quien }) : t), ov: ov }, '«' + n + '» actualizada.'); }
     const textos = { 2: 'cada 2 días', 3: 'cada 3 días', 7: 'cada semana', 10: 'cada semana y media', 14: 'cada dos semanas', 30: 'cada mes', 90: 'cada tres meses', 180: 'cada seis meses', 365: 'cada año' };
-    const origP = st.periodicas.find((z) => z.id === e.id), cambiaP = origP && !origP.fija && !origP.partes && e.quien !== origP.quien;
+    const origP = st.periodicas.find((z) => z.id === e.id);
+    if (!origP) { cerrar(); return this.render(); }
     const cambiosP = { periodicas: st.periodicas.map((t) => t.id === e.id ? Object.assign({}, t, { n: n, min: min, cada: Number(e.cada), texto: textos[e.cada] || 'cada ' + e.cada + ' días' }) : t) };
-    if (cambiaP) cambiosP.propuestas = st.propuestas.concat([this.nuevaPropuesta('per', e.id, n, origP.quien, e.quien, textos[e.cada] || 'cada ' + e.cada + ' días')]);
-    cerrar(); this.guardar(cambiosP, cambiaP ? '«' + n + '» guardada. A ' + NOM[this.yo === 'S' ? 'P' : 'S'] + ' le llega la propuesta de cambiar quién la hace.' : '«' + n + '» actualizada.', cambiaP ? 'Propone que «' + n + '» la haga ' + (e.quien === 'J' ? 'la pareja junta' : NOM[e.quien]) + '.' : undefined);
+    const cqP = origP.fija || origP.partes ? { props: st.propuestas } : this.cambiosQuien(st, 'per', origP, e.quien, n, textos[e.cada] || 'cada ' + e.cada + ' días');
+    if (cqP.props !== st.propuestas) cambiosP.propuestas = cqP.props;
+    cerrar(); this.guardar(cambiosP, cqP.nueva ? '«' + n + '» guardada. A ' + NOM[this.yo === 'S' ? 'P' : 'S'] + ' le llega la propuesta de cambiar quién la hace.' : cqP.retirada ? '«' + n + '» guardada. Propuesta retirada: sigue como estaba.' : '«' + n + '» actualizada.', cqP.nueva ? 'Propone que «' + n + '» la haga ' + (e.quien === 'J' ? 'la pareja junta' : NOM[e.quien]) + '.' : cqP.retirada ? 'Ha retirado su propuesta sobre «' + n + '».' : undefined);
   },
   nuevaPropuesta(tipo, ref, n, de, a, cuando) {
     const yo = this.yo, otro = yo === 'S' ? 'P' : 'S', quienTxt = (q) => q === 'J' ? 'los dos juntos' : q === yo ? 'yo' : 'tú';
@@ -1125,14 +1165,23 @@ const App = {
     let f = '<label class="lab w2">Nombre<input class="inp" value="' + esc(e.n) + '" data-in="' + this.h(campo('n')) + '"></label>' + selE('Tiempo', 'min', mins);
     if (e.tipo === 'tpl') f += selE('Día', 'dow', DIAS.map((d, i) => [String(i), d])) + selE('Cada', 'cada', [['1', 'Todas las semanas'], ['2', 'Cada 2 semanas'], ['3', 'Cada 3 semanas'], ['4', 'Cada 4 semanas']]);
     if (e.tipo === 'per') f += selE('Cada cuánto', 'cada', [['2', 'Cada 2 días'], ['3', 'Cada 3 días'], ['7', 'Cada semana'], ['10', 'Cada semana y media'], ['14', 'Cada 2 semanas'], ['30', 'Cada mes'], ['90', 'Cada 3 meses'], ['180', 'Cada 6 meses'], ['365', 'Cada año']]);
-    if (!(e.tipo === 'per' && (e.fija || e.partes))) f += selE(e.tipo === 'extra' ? 'Quién' : 'Quién (se propone al otro)', 'quien', [['S', 'Samuel'], ['P', 'Patricia'], ['J', 'Juntos']]);
+    const QUIEN = [['S', 'Samuel'], ['P', 'Patricia'], ['J', 'Juntos']];
+    if (e.tipo === 'tpl') f += selE('Solo el ' + this.nombreDia(e.fecha) + ': quién', 'dia', QUIEN);
+    if (!(e.tipo === 'per' && (e.fija || e.partes))) f += selE(e.tipo === 'extra' ? 'Quién' : e.tipo === 'tpl' ? 'Todas las semanas: quién (se propone)' : 'Quién (se propone al otro)', 'quien', QUIEN);
     if (e.tipo === 'tpl') f += '<label class="lab">Zona<input class="inp" value="' + esc(e.area) + '" data-in="' + this.h(campo('area')) + '"></label>';
-    const nota = e.tipo === 'tpl' ? 'Los cambios valen para todas las semanas. Si cambias quién la hace, le llega al otro como propuesta.' : e.fija ? 'La gata es siempre de Samuel.' : e.partes ? 'Esta va por partes: cada uno hace la suya.' : '';
+    const nota = e.tipo === 'tpl' ? 'Lo de «solo el ' + this.nombreDia(e.fecha) + '» se aplica al momento. Lo demás vale para todas las semanas; si cambias quién la hace siempre, le llega al otro como propuesta.' : e.fija ? 'La gata es siempre de Samuel.' : e.partes ? 'Esta va por partes: cada uno hace la suya.' : '';
     return '<div class="tuto-velo" data-c="' + this.h(() => { this.U.ed = null; this.render(); }) + '"></div><div class="tuto" role="dialog" aria-modal="true" aria-labelledby="ed-t"><div class="entre"><h2 id="ed-t">Editar tarea</h2><button class="b3 gris" data-c="' + this.h(() => { this.U.ed = null; this.render(); }) + '">Cerrar</button></div>'
-      + (nota ? '<p class="sub">' + nota + '</p>' : '') + '<div class="form">' + f + '</div>'
+      + (nota ? '<p class="sub">' + nota + '</p>' : '') + this.avisoPropEditor(e) + '<div class="form">' + f + '</div>'
       + '<button class="b1" data-c="' + this.h(() => this.guardarEdicion()) + '">Guardar cambios</button>'
       + '<div class="fila">' + (e.tipo === 'tpl' ? '<button class="b2 peq" data-c="' + this.h(() => this.quitarEdicion(false)) + '">Quitar solo este día</button><button class="b2 peq rojo" data-c="' + this.h(() => this.quitarEdicion(true)) + '">Quitar de todas las semanas</button>' : '<button class="b2 peq rojo" data-c="' + this.h(() => this.quitarEdicion(true)) + '">Quitar esta tarea</button>') + '</div>'
       + '<small class="sub">Todo se puede deshacer con «↶ Deshacer».</small></div>';
+  },
+  avisoPropEditor(e) {
+    if (e.tipo === 'extra') return '';
+    const st = this.full(), pr = this.propPendiente(st, e.tipo, e.id);
+    if (!pr) return '';
+    if (pr.de === this.yo) return '<div class="propuesta"><span><b>Tienes una propuesta pendiente:</b> ' + esc(pr.texto) + '</span><div class="fila"><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, false, true); }) + '">Retirar propuesta</button></div><small class="sub">También puedes cambiar abajo «quién» y guardar.</small></div>';
+    return '<div class="propuesta"><span><b>' + NOM[pr.de] + ' propone:</b> ' + esc(pr.texto) + '</span><div class="fila"><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, true); }) + '">Me parece bien</button><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, false); }) + '">Mejor no</button></div></div>';
   },
   anadirPremio() {
     const st = this.full(), n = (st.rNombre || '').trim(), pt = Math.round(Number(String(st.rPuntos || '').replace(',', '.')));
@@ -1282,7 +1331,8 @@ window.addEventListener('scroll', () => App.colocarTutorial(false), { passive: t
 document.addEventListener('click', (e) => { if (pulsacionLarga) { pulsacionLarga = false; e.preventDefault(); e.stopPropagation(); return; } const el = e.target.closest('[data-c]'); if (el && !el.disabled) { const f = App.H[Number(el.dataset.c)]; if (f) { e.preventDefault(); f(e); } } });
 document.addEventListener('input', (e) => { const el = e.target.closest('[data-in]'); if (el) { const f = App.H[Number(el.dataset.in)]; if (f) f(e); } });
 document.addEventListener('change', (e) => { const el = e.target.closest('[data-ch]'); if (el) { const f = App.H[Number(el.dataset.ch)]; if (f) f(e); } });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'login-codigo') App.entrar(); });
+document.addEventListener('submit', (e) => { const f = e.target.closest('form[data-s]'); if (!f) return; e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); const fn = App.H[Number(f.dataset.s)]; if (fn) fn(e); });
+document.addEventListener('focusout', () => { setTimeout(() => { if (App._renderPendiente) { const a = document.activeElement; if (!(a && a.closest && a.closest('.form-clave') && a.type !== 'checkbox')) App.render(); } }, 0); });
 
 function limpiarFotosViejas() { try { Object.keys(localStorage).filter((k) => k.indexOf('casa.foto.') === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* nada */ } }
 

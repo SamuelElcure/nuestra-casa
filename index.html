@@ -218,6 +218,12 @@ small{font-size:12px}
 .tuto.guia{left:12px;bottom:auto;transform:none;z-index:32;transition:top .25s ease,left .25s ease}
 .tuto-flecha{position:absolute;width:16px;height:16px;background:#fff;transform:rotate(45deg);display:none}
 .tuto-flecha.arriba{top:-7px}.tuto-flecha.abajo{bottom:-7px}
+/* contraseñas */
+.form-clave{display:flex;flex-direction:column;gap:12px}
+.oculto-usuario{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;opacity:0}
+.form-clave input[readonly]{background:#f2f4f9;color:var(--mute)}
+.aviso-clave{background:#fff7e0;border-radius:12px;padding:10px 12px;margin:0;color:#6b4a00}
+.olvido{font-size:14px}.olvido summary{cursor:pointer;font-weight:700;color:var(--mute)}
 /* cómo vamos */
 .sema{gap:6px}
 .sema>b{font-size:17px;line-height:1.2}
@@ -304,6 +310,6 @@ small{font-size:12px}
 <body>
 <div id="app"><div class="cargando">Abriendo la casa…</div></div>
 <noscript>Esta app necesita JavaScript.</noscript>
-<script src="app.js?v=1.13.0"></script>
+<script src="app.js?v=1.13.1"></script>
 </body>
 </html>
