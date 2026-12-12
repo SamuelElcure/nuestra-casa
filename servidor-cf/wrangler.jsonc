@@ -13,7 +13,7 @@
     // El servidor de Google de donde se traen los datos una sola vez (es público: ya está en la app).
     "APPS_SCRIPT": "https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec",
     // La dirección por la que entra la app (la puerta de Vercel). Se rellena al crear la puerta.
-    "URL_PUERTA": ""
+    "URL_PUERTA": "https://nuestra-casa-puerta.vercel.app"
   },
   "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }
