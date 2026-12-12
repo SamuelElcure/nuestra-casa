@@ -155,6 +155,26 @@ export class Casa extends DurableObject {
     return { codigo: codigo.slice(0, 4) + '-' + codigo.slice(4), hasta: new Date(hasta).toISOString(), para: otro };
   }
 
+  // «He olvidado mi contraseña»: un código de un solo uso al correo que la persona tiene guardado en Ajustes (vale 30 minutos).
+  async olvido(q) {
+    this.persona(q);
+    const est = this.cargar(), aj = est.ajustes || {}, correo = String((aj.correo && aj.correo[q]) || '').trim(), otro = NOM[q === 'S' ? 'P' : 'S'];
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) throw new Fallo('No hay ningún correo guardado para ' + NOM[q] + '. Pide a ' + otro + ' que te dé un código desde su app (Ajustes → Mi contraseña).');
+    const ultimo = Number(this.meta('olvido_' + q) || 0);
+    if (Date.now() - ultimo < 10 * 60000) throw new Fallo('Ya se ha enviado un código hace menos de 10 minutos. Míralo en tu correo (también en «Spam» o «Promociones»).');
+    const c = JSON.parse(this.meta('correo') || 'null');
+    if (!c) throw new Fallo('El envío de correos no está disponible. Pide a ' + otro + ' que te dé un código desde su app.');
+    const n = crypto.getRandomValues(new Uint32Array(1))[0] % 100000000, codigo = String(n).padStart(8, '0'), sal = crypto.randomUUID();
+    const r = await fetch(this.env.APPS_SCRIPT + '?api=correo', { method: 'POST', body: JSON.stringify({ secreto: c, tipo: 'codigo', codigo: codigo.slice(0, 4) + '-' + codigo.slice(4), correo: correo, nota: { para: q } }), redirect: 'follow' });
+    let j = {}; try { j = await r.json(); } catch (e) { /* respuesta rara */ }
+    if (!j.ok) throw new Fallo('No se ha podido enviar el correo. Prueba en un rato o pide a ' + otro + ' un código desde su app.');
+    this.ponerMeta('codigo_' + q, JSON.stringify({ sal: sal, h: await this.resumen(sal, codigo), hasta: Date.now() + 30 * 60000 }));
+    this.ponerMeta('olvido_' + q, Date.now());
+    this.ponerMeta('fallos_' + q, null);
+    const [u, dom] = correo.split('@');
+    return { ok: true, correo: u.slice(0, 2) + '•••@' + dom };
+  }
+
   /* ---------- estar a la vez, guiños y espera larga ---------- */
   enLinea(q) { return Date.now() - this.visto[q] < EN_LINEA_MS; }
   marcar(q, visible) {
@@ -364,6 +384,7 @@ export class Casa extends DurableObject {
       if (texto.length > 3000000) throw new Fallo('Demasiado grande.');
       const b = JSON.parse(texto || '{}');
       if (p.api === 'entrar') return Response.json(await this.entrar(b.quien, b.clave));
+      if (p.api === 'olvido') return Response.json(await this.olvido(b.quien));
       await this.verificar(b.quien, b.t);
       if (p.api === 'clave') return Response.json(await this.cambiarClave(b.quien, b.nueva));
       if (p.api === 'restablecer') return Response.json(await this.restablecer(b.quien));

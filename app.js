@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://nuestra-casa-puerta.vercel.app/';
-const VERSION_APP = '1.15.0';
+const VERSION_APP = '1.15.1';
 const SERVIDOR_CF = API.indexOf('script.google.com') < 0;
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
@@ -536,11 +536,14 @@ const App = {
       + '<span class="lab">¿Quién eres?</span><div class="seg">' + ['S', 'P'].map((p) => '<button type="button" aria-pressed="' + (elegido === p) + '" data-c="' + this.h(() => { this.U.loginYo = p; this.render(); }) + '">' + NOM[p] + '</button>').join('') + '</div>'
       + '<form class="form-clave" method="post" action="#" data-s="' + this.h(() => this.entrar()) + '">'
       + '<input class="oculto-usuario" type="text" name="username" autocomplete="username" readonly tabindex="-1" aria-hidden="true" value="' + (elegido ? NOM[elegido] : '') + '">'
-      + '<label class="lab">Tu contraseña<small class="sub" style="font-weight:400">' + (this.U.loginCon === 'codigo' ? 'Escribe el código de un solo uso que te ha dado ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'el otro') + '.' : 'La primera vez, escribe el código de la casa. Al entrar pondrás tu propia contraseña.') + '</small><input class="inp" id="login-codigo" name="password" type="' + (this.U.verTexto ? 'text' : 'password') + '" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
+      + '<label class="lab">Tu contraseña<small class="sub" style="font-weight:400">' + (this.U.loginCon === 'codigo' ? 'Escribe el código de un solo uso (el del correo o el que te ha dado ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'el otro') + ').' : 'La primera vez, escribe el código de la casa. Al entrar pondrás tu propia contraseña.') + '</small><input class="inp" id="login-codigo" name="password" type="' + (this.U.verTexto ? 'text' : 'password') + '" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(this.U.loginCodigo || '') + '" data-in="' + this.h((e) => { this.U.loginCodigo = e.target.value; }) + '"></label>'
       + '<label class="fila nw sub"><input type="checkbox" class="chk" ' + (this.U.verTexto ? 'checked' : '') + ' data-ch="' + this.h(() => { this.U.verTexto = !this.U.verTexto; this.render(); }) + '"> Ver lo que escribo</label>'
       + '<button class="b1" type="submit">Entrar</button></form>'
       + (this.U.loginError ? '<p class="error">' + esc(this.U.loginError) + '</p>' : '')
-      + '<details class="olvido"><summary>He olvidado mi contraseña</summary><p class="sub">' + (SERVIDOR_CF ? 'Pide a ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'la otra persona') + ' que entre en la app y vaya a <b>Ajustes → Mi contraseña → Darle un código para entrar</b>. Te dará un código de un solo uso: escríbelo aquí como contraseña y luego pondrás una nueva.' : 'Avisa a ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'la otra persona') + ': puede ponerla a cero y volverás a entrar con el código de la casa para elegir una nueva.') + '</p></details></div></div>';
+      + '<details class="olvido"><summary>He olvidado mi contraseña</summary>' + (SERVIDOR_CF ? '<p class="sub">Te mandamos un código de un solo uso al correo que tengas guardado en Ajustes. Escríbelo aquí como contraseña y luego eliges una nueva.</p>'
+        + (elegido ? '<button type="button" class="b2" data-c="' + this.h(() => this.olvidoClave()) + '">Enviarme un código al correo</button>' : '<p class="sub"><b>Primero elige quién eres.</b></p>')
+        + (this.U.olvidoMsg ? '<p class="' + (this.U.olvidoOk ? 'aviso-ok' : 'error') + '">' + esc(this.U.olvidoMsg) + '</p>' : '')
+        + '<p class="sub">¿Sin correo guardado? Pide a ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'la otra persona') + ' que entre y vaya a <b>Ajustes → Mi contraseña → Darle un código para entrar</b>.</p>' : '<p class="sub">Avisa a ' + (elegido ? NOM[elegido === 'S' ? 'P' : 'S'] : 'la otra persona') + ': puede ponerla a cero y volverás a entrar con el código de la casa para elegir una nueva.</p>') + '</details></div></div>';
   },
   social(j) {
     if (!j || !j.social) return;
@@ -1198,6 +1201,12 @@ const App = {
     if (!pr) return '';
     if (pr.de === this.yo) return '<div class="propuesta"><span><b>Tienes una propuesta pendiente:</b> ' + esc(pr.texto) + '</span><div class="fila"><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, false, true); }) + '">Retirar propuesta</button></div><small class="sub">También puedes cambiar abajo «quién» y guardar.</small></div>';
     return '<div class="propuesta"><span><b>' + NOM[pr.de] + ' propone:</b> ' + esc(pr.texto) + '</span><div class="fila"><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, true); }) + '">Me parece bien</button><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, false); }) + '">Mejor no</button></div></div>';
+  },
+  async olvidoClave() {
+    this.U.olvidoMsg = 'Enviando…'; this.U.olvidoOk = true; this.render();
+    try { const j = await Sync.llamar({ api: 'olvido' }, { quien: this.U.loginYo }); this.U.olvidoMsg = 'Listo: te hemos mandado un código a ' + j.correo + '. Vale 30 minutos. Si no lo ves, mira en «Spam».'; this.U.olvidoOk = true; this.U.loginCon = 'codigo'; }
+    catch (e) { this.U.olvidoMsg = e.servidor ? e.message : 'No hay conexión con la casa. Prueba en un momento.'; this.U.olvidoOk = false; }
+    this.render();
   },
   async codigoParaOtro() {
     try { this.U.codigoOtro = await Sync.llamar({ api: 'restablecer' }, { quien: this.yo, t: this.token }); this.render(); } catch (e) { this.info(e.servidor ? e.message : 'No hay conexión con la casa. Prueba en un momento.'); }

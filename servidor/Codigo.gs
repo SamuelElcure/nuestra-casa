@@ -305,6 +305,13 @@ function correoDesdeCasaNueva_(b) {
   const n = b.nota || {}, correo = String(b.correo || '');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) throw new Error('Correo no válido.');
   const est = { ajustes: { correo: {}, avisoCorreo: {} } };
+  if (b.tipo === 'codigo') {
+    const cod = String(b.codigo || '').replace(/[^0-9-]/g, '');
+    MailApp.sendEmail({ to: correo, subject: 'Tu código para entrar en Nuestra casa', name: 'Nuestra casa',
+      body: 'Has pedido entrar en Nuestra casa sin tu contraseña.\n\nTu código: ' + cod + '\n\nEscríbelo donde va la contraseña. Vale 30 minutos y solo sirve una vez; después elegirás una contraseña nueva.\n\nSi no lo has pedido tú, no hagas nada: tu contraseña sigue igual.\n\n' + URL_APP,
+      htmlBody: '<div style="max-width:460px;margin:20px auto;padding:24px;border-radius:14px;background:#f2f5fb;font:16px/1.5 system-ui,sans-serif;color:#1c2433"><p>Has pedido entrar en <b>Nuestra casa</b> sin tu contraseña.</p><p style="font-size:34px;font-weight:800;letter-spacing:.08em;margin:18px 0">' + cod + '</p><p>Escríbelo donde va la contraseña. Vale 30 minutos y solo sirve una vez; después elegirás una contraseña nueva.</p><p style="color:#4a5468;font-size:14px">Si no lo has pedido tú, no hagas nada: tu contraseña sigue igual.</p><p><a href="' + URL_APP + '">Abrir Nuestra casa</a></p></div>' });
+    return { ok: true };
+  }
   est.ajustes.correo[n.para] = correo; est.ajustes.avisoCorreo[n.para] = true;
   avisarNota_(n, est);
   return { ok: true };
