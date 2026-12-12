@@ -1,0 +1,19 @@
+{
+  // Servidor de «Nuestra casa» en Cloudflare: un Worker y un Durable Object (SQLite) con todos los datos y las fotos.
+  "name": "nuestra-casa",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "CASA", "class_name": "Casa" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Casa"] }],
+  // Cada mañana: el aviso «hoy te toca» a quien lo tenga activado (08:00 UTC = 08:00 en Canarias en invierno, 09:00 en verano).
+  "triggers": { "crons": ["0 8 * * *"] },
+  "vars": {
+    "URL_APP": "https://samuelelcure.github.io/nuestra-casa/",
+    "ORIGENES": "https://samuelelcure.github.io",
+    // El servidor de Google de donde se traen los datos una sola vez (es público: ya está en la app).
+    "APPS_SCRIPT": "https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec",
+    // La dirección por la que entra la app (la puerta de Vercel). Se rellena al crear la puerta.
+    "URL_PUERTA": ""
+  },
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

@@ -3,7 +3,7 @@
 // Datos compartidos en el Apps Script de la casa; cada cambio viaja como operaciones de ruta (set / borrar).
 
 const API = 'https://script.google.com/macros/s/AKfycbyamz9FxWPrQreigeFosJQnXxj0jaqV47Xs-RUUEBu9KuYh5cJZUYdfyPCB05n63-wg_w/exec';
-const VERSION_APP = '1.13.1';
+const VERSION_APP = '1.14.0';
 const SERVIDOR_CF = API.indexOf('script.google.com') < 0;
 const CLAVES = ['tpl', 'ov', 'extras', 'ocultas', 'prog', 'hechas', 'modo', 'modoDia', 'espacios', 'periodicas', 'gastos', 'presupuesto', 'fijos', 'notas', 'fotos', 'tema', 'ajustes', 'puntos', 'premios', 'canjes', 'festivos', 'treguas', 'registro', 'propuestas'];
 const COLECCIONES = ['tpl', 'extras', 'espacios', 'periodicas', 'gastos', 'fijos', 'notas', 'premios', 'canjes', 'propuestas'];
@@ -124,17 +124,33 @@ const Sync = {
     this.enviando = false;
     if (this.pendientes.length) this.enviar();
   },
-  async consultar() {
-    if (this.enviando || this.pendientes.length) return this.enviar();
+  async consultar(espera) {
+    if (!espera && (this.enviando || this.pendientes.length)) return this.enviar();
     try {
       const visible = !((this.almacen || {}).ajustes && this.almacen.ajustes.ocultarme && this.almacen.ajustes.ocultarme[App.yo]);
-      const j = await this.llamar({ api: 'estado', quien: App.yo, t: App.token, v: this.v, p: visible ? '1' : '0' });
+      const q = { api: 'estado', quien: App.yo, t: App.token, v: this.v, p: visible ? '1' : '0' };
+      if (espera && visible) q.espera = '1';
+      const j = await this.llamar(q);
       App.social(j);
+      this.largo = !!j.largo;
       this.sinConexion = false; if (this.errorServidor) { this.errorServidor = ''; App.render(); }
-      if (j.igual) return;
+      if (j.igual || (this.v && j.v < this.v)) return;
       if (!j.estado || !j.estado.tpl) { this.almacen = aAlmacen(semilla()); this.pendientes = diferencias({}, this.almacen, [], []); this.guardarLocal(); App.render(); return this.enviar(); }
-      this.v = j.v; this.almacen = j.estado; this.guardarLocal(); App.desdeServidor();
-    } catch (e) { this.fallo(e); }
+      this.v = j.v; this.almacen = aplicarOps(j.estado, this.pendientes); this.guardarLocal(); App.desdeServidor();
+    } catch (e) { this.fallo(e); if (espera) await new Promise((r) => setTimeout(r, 4000)); }
+  },
+  // Con el servidor nuevo, la app se queda «escuchando»: el servidor contesta en cuanto hay un cambio, un guiño o la otra persona entra o sale.
+  async escuchar() {
+    if (this.escuchando) return;
+    this.escuchando = true;
+    try {
+      while (App.token && !App.U.ponerClave && document.visibilityState === 'visible') {
+        const t0 = Date.now(), oculto = !!((this.almacen || {}).ajustes && this.almacen.ajustes.ocultarme && this.almacen.ajustes.ocultarme[App.yo]);
+        await this.consultar(true);
+        if (!this.largo || oculto) await new Promise((r) => setTimeout(r, 8000));
+        else if (Date.now() - t0 < 1000) await new Promise((r) => setTimeout(r, 1000));
+      }
+    } finally { this.escuchando = false; }
   }
 };
 
@@ -577,7 +593,7 @@ const App = {
     this.U.loginError = ''; this.U.loginCodigo = '';
     this.U.ponerClave = !!j.provisional;
     if (!j.provisional && !localStorage.getItem('casa.tutorial.' + yo)) this.U.tutorial = 0;
-    this.render(); Sync.consultar();
+    this.render(); Sync.consultar(); if (SERVIDOR_CF) setTimeout(() => Sync.escuchar(), 500);
   },
   sesion(yo, j) {
     this.yo = yo; this.token = j.t; this.cal = j.cal;
@@ -1183,6 +1199,46 @@ const App = {
     if (pr.de === this.yo) return '<div class="propuesta"><span><b>Tienes una propuesta pendiente:</b> ' + esc(pr.texto) + '</span><div class="fila"><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, false, true); }) + '">Retirar propuesta</button></div><small class="sub">También puedes cambiar abajo «quién» y guardar.</small></div>';
     return '<div class="propuesta"><span><b>' + NOM[pr.de] + ' propone:</b> ' + esc(pr.texto) + '</span><div class="fila"><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, true); }) + '">Me parece bien</button><button class="b2 peq" data-c="' + this.h(() => { this.U.ed = null; this.responderPropuesta(pr, false); }) + '">Mejor no</button></div></div>';
   },
+  async codigoParaOtro() {
+    try { this.U.codigoOtro = await Sync.llamar({ api: 'restablecer' }, { quien: this.yo, t: this.token }); this.render(); } catch (e) { this.info(e.servidor ? e.message : 'No hay conexión con la casa. Prueba en un momento.'); }
+  },
+  vAvisosMovil(st) {
+    const aj = st.ajustes || {}, manana = !!(aj.avisoManana && aj.avisoManana[this.yo]);
+    const sinPush = !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window);
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), instalada = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    const estado = this.U.avisoEstado || (sinPush ? 'no' : Notification.permission === 'denied' ? 'bloqueado' : '');
+    let s = '<div class="card"><h2>Avisos en el móvil</h2><span>Te llega un aviso cuando ' + NOM[this.yo === 'S' ? 'P' : 'S'] + ' te deja una nota, te pide una mano o te propone un cambio. Se activa en cada móvil por separado.</span>';
+    if (sinPush) s += '<p class="sub">' + (ios && !instalada ? 'En el iPhone, los avisos solo funcionan con la app añadida a la pantalla de inicio (Safari → Compartir → «Añadir a pantalla de inicio»). Ábrela desde ese icono y vuelve aquí.' : 'Este navegador no admite avisos.') + '</p>';
+    else if (estado === 'bloqueado') s += '<p class="sub">Los avisos están bloqueados para esta app. Actívalos en los ajustes del móvil (Notificaciones) y vuelve aquí.</p>';
+    else s += '<div class="fila">' + (this.U.avisoActivo ? '<span class="pill-ok">✓ Activados en este móvil</span><button class="b3" data-c="' + this.h(() => this.probarAviso()) + '">Mandarme uno de prueba</button><button class="b3 gris" data-c="' + this.h(() => this.desactivarAvisos()) + '">Desactivar</button>' : '<button class="b1" data-c="' + this.h(() => this.activarAvisos()) + '">Activar avisos en este móvil</button>') + '</div>';
+    s += '<label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (manana ? 'checked' : '') + ' data-ch="' + this.h(() => { const a = clon(st.ajustes || {}); a.avisoManana = Object.assign({}, a.avisoManana || {}); a.avisoManana[this.yo] = !manana; this.setState({ ajustes: a, aviso: !manana ? 'Cada mañana te llegará lo que te toca.' : 'Ya no te llegará el aviso de la mañana.', deshacible: false }); }) + '"> Cada mañana, un aviso con lo que me toca</label>';
+    return s + (this.U.avisoMsg ? '<p class="sub">' + esc(this.U.avisoMsg) + '</p>' : '') + '</div>';
+  },
+  async regSW() { if (!('serviceWorker' in navigator)) return null; return navigator.serviceWorker.ready; },
+  async comprobarAvisos() {
+    try { const reg = await this.regSW(); const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; const antes = this.U.avisoActivo; this.U.avisoActivo = !!sub && Notification.permission === 'granted'; if (sub && this.U.avisoActivo) Sync.llamar({ api: 'avisos' }, { quien: this.yo, t: this.token, sub: sub.toJSON() }).catch(() => {}); if (antes !== this.U.avisoActivo) this.render(); } catch (e) { /* sin avisos */ }
+  },
+  async activarAvisos() {
+    try {
+      const permiso = await Notification.requestPermission();
+      if (permiso !== 'granted') { this.U.avisoEstado = permiso === 'denied' ? 'bloqueado' : ''; this.U.avisoMsg = 'Sin permiso no se pueden mandar avisos.'; return this.render(); }
+      const { clave } = await Sync.llamar({ api: 'vapid' });
+      const raw = Uint8Array.from(atob(clave.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((clave.length + 3) % 4)), (c) => c.charCodeAt(0));
+      const reg = await this.regSW();
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+      await Sync.llamar({ api: 'avisos' }, { quien: this.yo, t: this.token, sub: sub.toJSON() });
+      this.U.avisoActivo = true; this.U.avisoMsg = 'Listo. Prueba a mandarte uno.'; this.render();
+    } catch (e) { this.U.avisoMsg = 'No se han podido activar: ' + (e.message || e); this.render(); }
+  },
+  async desactivarAvisos() {
+    try { const reg = await this.regSW(), sub = await reg.pushManager.getSubscription(); if (sub) { await Sync.llamar({ api: 'avisos' }, { quien: this.yo, t: this.token, endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch (e) { /* nada */ }
+    this.U.avisoActivo = false; this.U.avisoMsg = 'Avisos desactivados en este móvil.'; this.render();
+  },
+  async probarAviso() {
+    try { const j = await Sync.llamar({ api: 'probarAviso' }, { quien: this.yo, t: this.token }); this.U.avisoMsg = j.enviados ? 'Enviado. Debería llegarte en unos segundos.' : 'No se ha podido enviar. Prueba a desactivar y activar otra vez.'; } catch (e) { this.U.avisoMsg = 'No hay conexión con la casa.'; }
+    this.render();
+  },
   anadirPremio() {
     const st = this.full(), n = (st.rNombre || '').trim(), pt = Math.round(Number(String(st.rPuntos || '').replace(',', '.')));
     if (!n || !(pt > 0)) return this.info('Escribe el premio y cuántos puntos cuesta.');
@@ -1190,19 +1246,26 @@ const App = {
   },
   vAjustes(v) {
     const st = v.st, aj = st.ajustes || { correo: {}, avisoCorreo: {} };
+    if (SERVIDOR_CF && !this._avisosMirados) { this._avisosMirados = true; this.comprobarAvisos(); }
     let s = '<div class="card"><h2>Estación y fotos</h2><p class="sub">La casa cambia de colores sola según la fecha. Si prefieren otra estación, la eligen aquí.</p><div class="fila">' + v.temas.map((o) => '<button class="b2" aria-pressed="' + o.activo + '" style="' + (o.activo ? 'border-color:var(--main);background:var(--soft)' : '') + '" data-c="' + this.h(o.elegir) + '">' + o.n + '</button>').join('') + '</div>'
       + '<div class="g4">' + v.fotosEst.map((f) => '<label class="fotoest" style="background:' + f.fondo + ';border-color:' + f.borde + '">' + (f.url ? '<img alt="Foto de ' + f.n + '" src="' + f.url + '">' : '') + '<span>' + f.n + ' · ' + (f.hay ? 'cambiar foto' : 'subir foto') + '</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic" aria-label="Subir foto de ' + f.n + '" data-ch="' + this.h((e) => this.subirFotoEst(e, f.k)) + '"></label>').join('') + '</div><p class="sub">Mientras una estación no tenga foto, se ve su dibujo.</p></div>';
     const hoyS = hoyReal(), fest = Object.keys(st.festivos || {}).filter((f) => f >= hoyS).sort().slice(0, 14);
     s += '<div class="card"><h2>Festivos</h2><p class="sub">Ya están los nacionales, los de Canarias, el de Tenerife y los dos locales de La Laguna de 2027 (BOC). Añadan los de 2028 cuando salgan, o cualquier día que quieran marcar.</p>'
       + fest.map((f) => '<div class="entre"><span><b>' + new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(this.d(f)) + '</b> · ' + esc(st.festivos[f]) + '</span><button class="b3 gris" aria-label="Quitar festivo" data-c="' + this.h(() => { const fe = Object.assign({}, st.festivos); delete fe[f]; this.guardar({ festivos: fe }, 'Festivo quitado.'); }) + '">×</button></div>').join('')
       + '<div class="form"><label class="lab">Fecha<input class="inp" type="date" value="' + esc(st.fFecha || '') + '" data-in="' + this.h((e) => { this.U.fFecha = e.target.value; }) + '"></label><label class="lab w2">Nombre<input class="inp" placeholder="Ej.: puente que nos cogemos" value="' + esc(st.fFestivo || '') + '" data-in="' + this.h((e) => { this.U.fFestivo = e.target.value; }) + '"></label><button class="b1" data-c="' + this.h(() => { const f = this.U.fFecha, n = (this.U.fFestivo || '').trim() || 'Festivo'; if (!/^\d{4}-\d{2}-\d{2}$/.test(f || '')) return this.info('Elige la fecha del festivo.'); const fe = Object.assign({}, this.full().festivos); fe[f] = n; this.U.fFecha = ''; this.U.fFestivo = ''; this.guardar({ festivos: fe }, 'Festivo añadido: ' + n + '.'); }) + '">Añadir festivo</button></div></div>';
-    s += '<div class="card"><h2>Avisos por correo</h2><p class="sub">Las notas siempre llegan a la app. Si quieres, también te llegan al correo.</p><div class="form"><label class="lab w2">Mi correo<input class="inp" type="email" autocomplete="email" value="' + esc(aj.correo[this.yo] || '') + '" data-ch="' + this.h((e) => { const a = clon(aj); a.correo[this.yo] = e.target.value.trim(); this.setState({ ajustes: a, aviso: 'Correo guardado.', deshacible: false }); }) + '"></label>'
+    s += '<div class="card"><h2>Avisos por correo</h2><p class="sub">Las notas siempre llegan a la app' + (SERVIDOR_CF ? ' y, si los activas, como aviso al móvil' : '') + '. Si quieres, también te llegan al correo.</p><div class="form"><label class="lab w2">Mi correo<input class="inp" type="email" autocomplete="email" value="' + esc(aj.correo[this.yo] || '') + '" data-ch="' + this.h((e) => { const a = clon(aj); a.correo[this.yo] = e.target.value.trim(); this.setState({ ajustes: a, aviso: 'Correo guardado.', deshacible: false }); }) + '"></label>'
       + '<label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (aj.avisoCorreo[this.yo] ? 'checked' : '') + ' data-ch="' + this.h(() => { const a = clon(aj); a.avisoCorreo[this.yo] = !a.avisoCorreo[this.yo]; this.setState({ ajustes: a }); }) + '"> Avisarme también por correo</label></div></div>';
     s += '<div class="card"><h2>Instalar en el móvil</h2><span><b>iPhone:</b> abre esta página en Safari, toca Compartir y luego «Añadir a pantalla de inicio».</span><span><b>Android:</b> en Chrome, toca el menú ⋮ y «Instalar aplicación».</span><small class="sub">Versión ' + VERSION_APP + '. Las actualizaciones llegan solas al abrirla.</small></div>';
     const ocu = !!(st.ajustes && st.ajustes.ocultarme && st.ajustes.ocultarme[this.yo]);
     s += '<div class="card"><h2>Estar a la vez en la app</h2><span>Cuando los dos tienen la app abierta, sale un punto verde y pueden mandarse un guiño. No se guarda cuándo entra cada uno.</span><label class="fila nw fuerte"><input type="checkbox" class="chk" ' + (ocu ? '' : 'checked') + ' data-ch="' + this.h(() => { const a = clon(st.ajustes || {}); a.ocultarme = Object.assign({}, a.ocultarme || {}); a.ocultarme[this.yo] = !ocu; this.setState({ ajustes: a, aviso: ocu ? 'Ahora se ve cuando estás en la app.' : 'Ya no se ve cuando estás en la app.', deshacible: false }); setTimeout(() => Sync.consultar(), 300); }) + '"> Mostrar que estoy en la app</label></div>';
     s += '<div class="card"><h2>Tutorial</h2><span>Un recorrido rápido por cada parte de la app.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => { this.U.tutorial = 0; this.U.pantalla = 'hoy'; window.scrollTo(0, 0); this.render(); }) + '">Ver el tutorial</button></div>';
-    s += '<div class="card"><h2>Mi contraseña</h2><span>Cada uno tiene la suya. Si la cambias, tendrás que volver a entrar en tus otros dispositivos.</span>' + (this.U.verClave ? this.camposClave() : '<button class="b2" style="align-self:flex-start" data-c="' + this.h(() => { this.U.verClave = true; this.U.claveError = ''; this.render(); }) + '">Cambiar mi contraseña</button>') + '</div>';
+    if (SERVIDOR_CF) s += this.vAvisosMovil(st);
+    const otroN = NOM[this.yo === 'S' ? 'P' : 'S'];
+    s += '<div class="card"><h2>Mi contraseña</h2><span>Cada uno tiene la suya. Si la cambias, tendrás que volver a entrar en tus otros dispositivos.</span>' + (this.U.verClave ? this.camposClave() : '<button class="b2" style="align-self:flex-start" data-c="' + this.h(() => { this.U.verClave = true; this.U.claveError = ''; this.render(); }) + '">Cambiar mi contraseña</button>')
+      + (SERVIDOR_CF ? '<div class="separa"></div><b>¿' + otroN + ' no puede entrar?</b><span class="sub">Si ha olvidado su contraseña, dale un código de un solo uso. Lo escribe como contraseña, entra y elige una nueva. Vale 24 horas.</span>'
+        + (this.U.codigoOtro ? '<div class="codigo-otro"><small class="eti">Código para ' + otroN + '</small><b>' + esc(this.U.codigoOtro.codigo) + '</b><small class="sub">Vale hasta ' + new Intl.DateTimeFormat('es-ES', { weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(this.U.codigoOtro.hasta)) + '. Díselo en persona o mándaselo por mensaje.</small>' + (navigator.share ? '<button class="b2" data-c="' + this.h(() => navigator.share({ text: 'Tu código para entrar en Nuestra casa: ' + this.U.codigoOtro.codigo + ' (escríbelo como contraseña). ' + location.origin + location.pathname }).catch(() => {})) + '">Enviárselo</button>' : '') + '</div>'
+          : '<button class="b2" style="align-self:flex-start" data-c="' + this.h(() => this.codigoParaOtro()) + '">Darle un código para entrar</button>') : '')
+      + '</div>';
     s += '<div class="card"><h2>Sesión</h2><span>Estás como <b>' + v.yoNombre + '</b>.</span><button class="b2" style="align-self:flex-start" data-c="' + this.h(() => this.salir()) + '">Salir o cambiar de persona</button></div>';
     return s;
   },
@@ -1350,8 +1413,11 @@ function arrancar() {
   App.render();
   if (App.token) { Sync.consultar(); if (Sync.pendientes.length) Sync.enviar(); }
   App.comprobarVersion(); setInterval(() => { if (document.visibilityState === 'visible') App.comprobarVersion(); }, 5 * 60000);
-  let vuelta = 0; setInterval(() => { vuelta++; if (App.token && !App.U.ponerClave && document.visibilityState === 'visible' && (App.U.otroEnLinea || vuelta % 3 === 0)) Sync.consultar(); }, 5000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') App.comprobarVersion(); if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') { if (App.U.fecha !== hoyReal() && App.U.pantalla === 'hoy') App.U.fecha = hoyReal(); Sync.consultar(); } });
+  if (location.hash.length > 1 && ['hoy', 'cal', 'cuidado', 'vamos', 'dinero', 'nosotros', 'ajustes'].includes(location.hash.slice(1))) { App.U.pantalla = location.hash.slice(1); history.replaceState(null, '', location.pathname); App.render(); }
+  let vuelta = 0; setInterval(() => { vuelta++; if (!App.token || App.U.ponerClave || document.visibilityState !== 'visible') return; if (SERVIDOR_CF) { Sync.escuchar(); return; } if (App.U.otroEnLinea || vuelta % 3 === 0) Sync.consultar(); }, 5000);
+  if (SERVIDOR_CF && App.token) setTimeout(() => Sync.escuchar(), 800);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.ir) App.ir(e.data.ir); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') App.comprobarVersion(); if (App.token && !App.U.ponerClave && document.visibilityState === 'visible') { if (App.U.fecha !== hoyReal() && App.U.pantalla === 'hoy') App.U.fecha = hoyReal(); if (SERVIDOR_CF) { Sync.consultar(); Sync.escuchar(); } else Sync.consultar(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 if (typeof module !== 'undefined') module.exports = { App, Sync, semilla, aAlmacen, deAlmacen, diferencias, aplicarOps };

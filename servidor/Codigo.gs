@@ -13,6 +13,11 @@
  * Si alguien olvida su contraseña: ejecuta «olvideSamuel» u «olvidePatricia» desde el editor
  * y esa persona vuelve a entrar con el código de la casa.
  *
+ * MUDANZA A CLOUDFLARE (una sola vez): ejecuta «prepararMudanza» desde el editor. Da un token de un solo uso
+ * con el que el servidor nuevo se trae los datos, las contraseñas (cifradas) y las fotos. Después, este script
+ * deja de aceptar cambios, manda la app a la casa nueva y solo sigue enviando las notas por correo.
+ * Para volver atrás: «deshacerMudanza».
+ *
  * Los datos se guardan en un archivo JSON de la carpeta «Nuestra casa · fotos» de Drive.
  * Implementación: Aplicación web · Ejecutar como: Yo · Acceso: Cualquier usuario.
  */
@@ -27,6 +32,12 @@ const NOM = { S: 'Samuel', P: 'Patricia', J: 'Juntos' };
 function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
+    if (p.api === 'exportar') return json_(exportar_(p.token));
+    if (p.api === 'exportarFoto') { tokenMudanza_(p.token); return json_(foto_(p.id)); }
+    if (p.api === 'cerrarExportacion') return json_(cerrarExportacion_(p.token, p.nuevo));
+    const nuevo = props_().getProperty('NUEVO_SERVIDOR');
+    if (nuevo && p.ics) return ContentService.createTextOutput(UrlFetchApp.fetch(nuevo + '?ics=' + encodeURIComponent(p.ics)).getContentText()).setMimeType(ContentService.MimeType.ICAL);
+    if (nuevo && p.api) return json_({ error: MUDADA, mudanza: nuevo });
     if (p.ics) return ics_(p.ics);
     if (p.api === 'estado') { verificar_(p.quien, p.t); return json_(Object.assign(estado_(Number(p.v || 0)), social_(p.quien, p.p === '1'))); }
     if (p.api === 'foto') { verificar_(p.quien, p.t); return json_(foto_(p.id)); }
@@ -38,6 +49,9 @@ function doPost(e) {
   const p = (e && e.parameter) || {};
   try {
     const b = JSON.parse((e.postData && e.postData.contents) || '{}');
+    if (p.api === 'correo') return json_(correoDesdeCasaNueva_(b));
+    const nuevo = props_().getProperty('NUEVO_SERVIDOR');
+    if (nuevo) return json_({ error: MUDADA, mudanza: nuevo });
     if (p.api === 'entrar') return json_(entrar_(b.quien, b.clave));
     verificar_(b.quien, b.t);
     if (p.api === 'clave') return json_(cambiarClave_(b.quien, b.nueva));
@@ -249,6 +263,51 @@ function ics_(c) {
   }
   L.push('END:VCALENDAR');
   return ContentService.createTextOutput(L.join('\r\n')).setMimeType(ContentService.MimeType.ICAL);
+}
+
+/* ---------- Mudanza a Cloudflare ---------- */
+
+const MUDADA = 'La casa se ha mudado a un servidor más rápido. Cierra la app del todo y vuelve a abrirla.';
+
+function prepararMudanza() {
+  const t = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  props_().setProperty('EXPORTAR_TOKEN', t);
+  console.log('Token de un solo uso para la mudanza: ' + t);
+}
+function deshacerMudanza() { props_().deleteProperty('NUEVO_SERVIDOR'); console.log('La app vuelve a usar este servidor.'); }
+
+function tokenMudanza_(t) {
+  const g = props_().getProperty('EXPORTAR_TOKEN');
+  if (!g || !t || String(t) !== g) throw new Error('Token no válido.');
+}
+
+function exportar_(t) {
+  tokenMudanza_(t);
+  let correo = props_().getProperty('CORREO_SECRETO');
+  if (!correo) { correo = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); props_().setProperty('CORREO_SECRETO', correo); }
+  const fotos = [], it = carpeta_().getFiles(), datosId = props_().getProperty('ARCHIVO_DATOS');
+  while (it.hasNext()) { const f = it.next(); if (f.getId() !== datosId && /^image\//.test(f.getMimeType())) fotos.push(f.getId()); }
+  return { datos: leer_(), secreto: secreto_(), claves: { S: guardada_('S'), P: guardada_('P') }, correo: correo, fotos: fotos };
+}
+
+function cerrarExportacion_(t, nuevo) {
+  tokenMudanza_(t);
+  if (!/^https:\/\//.test(String(nuevo || ''))) throw new Error('Falta la dirección nueva.');
+  props_().setProperty('NUEVO_SERVIDOR', String(nuevo).replace(/\/$/, '') + '/');
+  props_().deleteProperty('EXPORTAR_TOKEN');
+  return { ok: true };
+}
+
+// La casa nueva pide enviar por correo una nota (solo si conoce el secreto que se le dio en la mudanza).
+function correoDesdeCasaNueva_(b) {
+  const g = props_().getProperty('CORREO_SECRETO');
+  if (!g || !b || b.secreto !== g) throw new Error('No autorizado.');
+  const n = b.nota || {}, correo = String(b.correo || '');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) throw new Error('Correo no válido.');
+  const est = { ajustes: { correo: {}, avisoCorreo: {} } };
+  est.ajustes.correo[n.para] = correo; est.ajustes.avisoCorreo[n.para] = true;
+  avisarNota_(n, est);
+  return { ok: true };
 }
 
 /* ---------- Para autorizar los permisos una vez desde el editor ---------- */

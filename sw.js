@@ -1,6 +1,6 @@
 // Abre al instante con la copia guardada y, por detrás, trae la versión nueva para la próxima vez.
 // version.json nunca se guarda: así la app sabe siempre si hay versión nueva y lo avisa.
-const CACHE = 'nuestra-casa-v29';
+const CACHE = 'nuestra-casa-v30';
 const BASE = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icons/ps-192.png', 'icons/ps-apple-touch.png',
   'fuentes/nunito-latin-400-normal.woff2', 'fuentes/nunito-latin-600-normal.woff2', 'fuentes/nunito-latin-700-normal.woff2', 'fuentes/nunito-latin-800-normal.woff2',
   'fuentes/caveat-latin-500-normal.woff2', 'fuentes/caveat-latin-700-normal.woff2', 'fuentes/kalam-latin-400-normal.woff2', 'fuentes/kalam-latin-700-normal.woff2'];
@@ -15,5 +15,25 @@ self.addEventListener('fetch', (e) => {
     const guardada = await c.match(clave);
     const red = fetch(e.request).then((r) => { if (r.ok) c.put(clave, r.clone()); return r; }).catch(() => guardada);
     return guardada || red;
+  }));
+});
+
+// Avisos al móvil: notas, propuestas y el «hoy te toca» de la mañana.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { texto: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Nuestra casa', {
+    body: d.texto || '', tag: d.tag || undefined, renotify: !!d.tag, lang: 'es',
+    icon: new URL('icons/ps-192.png', self.registration.scope).href, badge: new URL('icons/ps-192.png', self.registration.scope).href,
+    data: { ir: d.ir || '' }
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const ir = (e.notification.data && e.notification.data.ir) || '';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
+    const w = ws.find((c) => c.url.startsWith(self.registration.scope));
+    if (w) { if (ir) w.postMessage({ ir: ir }); return w.focus(); }
+    return self.clients.openWindow(self.registration.scope + (ir ? '#' + ir : ''));
   }));
 });

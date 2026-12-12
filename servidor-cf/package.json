@@ -1,0 +1,11 @@
+{
+  "name": "nuestra-casa-servidor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "pruebas": "node --no-warnings test/pruebas.mjs",
+    "desplegar": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}
